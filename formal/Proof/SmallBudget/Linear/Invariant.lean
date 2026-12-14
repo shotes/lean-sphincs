@@ -5,7 +5,7 @@ public import Proof.SmallBudget.Linear.FreshAnswer
 @[expose] public section
 
 /-! The invariant of the linear potential, and the contact weights through an exposure
-(`D = digestBits`, 144). -/
+(`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

@@ -8,7 +8,7 @@ public import Proof.SmallBudget.Linear.Invariant
 
 /-! The setting of the linear potential for one sample of the small-budget route: the targeting, the context
 and the payoff of the sample's comparison, started from the prepared cache and the above-word exposure. At the
-start the invariant holds (`D = digestBits`, 144). -/
+start the invariant holds (`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

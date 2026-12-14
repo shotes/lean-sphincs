@@ -16,13 +16,13 @@ with the lazy table is cheap. The candidates for an input are:
   each a guess at a seed (`2^-256`);
 * for every other input: at most one node of every user whose parameter the input names
   (`Cand`: a SHAKE256 derivation of secrets, a Keccak-256 node or a randomizer), each claim of it
-  a guess at a part of at least `n` bytes (`2^-144`).
+  a guess at a part of at least `n` bytes (`2^-160`).
 
 Two users may have the same parameter; at most `sharing pk` users have one parameter, one more
 than the number of pairs of users with the same parameter. So the guesses of one call cost at most
-`N / 2^256 + sharing pk / 2^144` (`findCost_le`), checking the targets of a fresh answer at most
-`sharing pk / 2^144` (`targetCost_le`), and a fresh answer meets a target with probability at most
-`sharing pk / 2^144` (`average_anyL_le`): a target is the first `n` bytes of a fresh answer.
+`N / 2^256 + sharing pk / 2^160` (`findCost_le`), checking the targets of a fresh answer at most
+`sharing pk / 2^160` (`targetCost_le`), and a fresh answer meets a target with probability at most
+`sharing pk / 2^160` (`average_anyL_le`): a target is the first `n` bytes of a fresh answer.
 
 A call of the message digest is the input of no node and aims at nothing: it is a call to the
 random oracle and nothing else (`lazyHash_run_digest`).
@@ -86,7 +86,7 @@ theorem sharedPairs_cast (pk : Fin N → PublicKey) :
   simp only [Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
 
 theorem one_div_le_sharing_div (pk : Fin N → PublicKey) :
-    (1 : ℝ≥0∞) / 2 ^ 144 ≤ sharing pk / 2 ^ 144 :=
+    (1 : ℝ≥0∞) / 2 ^ 160 ≤ sharing pk / 2 ^ 160 :=
   ENNReal.div_le_div_right (Nat.one_le_cast.mpr (Nat.le_add_right 1 (sharedPairs pk))) _
 
 /-- A sum over things of the users whose terms that are not zero belong to users with one
@@ -289,10 +289,10 @@ theorem Cand.parameter_eq {pk : Fin N → PublicKey} {x : D} {b b' : Node N}
 /-! ## The cost of a hash call -/
 
 /-- A guess at a coordinate that an input is made of is right with probability at most
-`2^-144`. -/
+`2^-160`. -/
 theorem inv_card_le_of_mem_insOf {b : Node N} {c : Coord N} (hc : c ∈ insOf b) :
-    1 / (Fintype.card (Val c) : ℝ≥0∞) ≤ 1 / 2 ^ 144 := by
-  have h256 : (1 : ℝ≥0∞) / 2 ^ 256 ≤ 1 / 2 ^ 144 :=
+    1 / (Fintype.card (Val c) : ℝ≥0∞) ≤ 1 / 2 ^ 160 := by
+  have h256 : (1 : ℝ≥0∞) / 2 ^ 256 ≤ 1 / 2 ^ 160 :=
     ENNReal.div_le_div_left (pow_le_pow_right₀ (by norm_num) (by norm_num)) 1
   obtain ⟨u, ⟨⟩ | i | m⟩ := b
   · simp only [insOf, List.mem_singleton] at hc
@@ -335,7 +335,7 @@ guesses at parts of at least `n` bytes for a node that can hash the input under 
 its user. -/
 theorem nodeCost_le (h : KnownParams pk known) (x : D) (b : Node N) :
     (builder N).nodeCost known x b ≤
-      (if b.2.isLeft = true then 1 / 2 ^ 256 else 0) + (if Cand pk x b then 1 / 2 ^ 144 else 0) := by
+      (if b.2.isLeft = true then 1 / 2 ^ 256 else 0) + (if Cand pk x b then 1 / 2 ^ 160 else 0) := by
   unfold Builder.nodeCost
   rcases hcl : (builder N).claimsAt b x with _ | cl
   · exact zero_le
@@ -350,7 +350,7 @@ theorem nodeCost_le (h : KnownParams pk known) (x : D) (b : Node N) :
     · by_cases hP : param T u = (pk u).parameter
       · have hc : Cand pk x (u, .inr k) := ⟨rfl, T, hT, hP⟩
         rw [ite_eq_left hc]
-        refine le_trans (failCost_le known _ (1 / 2 ^ 144) fun e he => ?_) le_add_self
+        refine le_trans (failCost_le known _ (1 / 2 ^ 160) fun e he => ?_) le_add_self
         obtain ⟨c, hc, rfl⟩ := List.mem_map.mp he
         exact inv_card_le_of_mem_insOf hc
       · obtain ⟨rest, hrest⟩ := exists_insOf_cons (u := u) (k := k)
@@ -373,11 +373,11 @@ theorem sum_isLeft (a : ℝ≥0∞) :
       Finset.sum_const_zero, add_zero, Finset.univ_unique, Finset.sum_singleton]
   simp only [hinner, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
 
-/-- **Looking for the node of an input costs at most `N / 2^256 + sharing pk / 2^144`**: one seed
+/-- **Looking for the node of an input costs at most `N / 2^256 + sharing pk / 2^160`**: one seed
 guess for every key derivation, and one candidate for every user with the parameter of the
 input. -/
 theorem findCost_le (h : KnownParams pk known) (x : D) :
-    findCost known ((builder N).graph.claims x) ≤ N / 2 ^ 256 + sharing pk / 2 ^ 144 := by
+    findCost known ((builder N).graph.claims x) ≤ N / 2 ^ 256 + sharing pk / 2 ^ 160 := by
   classical
   refine ((builder N).findCost_le known x).trans ?_
   refine (Finset.sum_le_sum fun b _ => nodeCost_le h x b).trans ?_
@@ -438,10 +438,10 @@ theorem eq_of_aim {P P' : PublicParameter} {dom dom' : HashDomain} {payload payl
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj haim')
   exact ⟨hP, rfl, rfl⟩
 
-/-- **Checking the targets of an answer costs at most `sharing pk / 2^144`**: one target for every
+/-- **Checking the targets of an answer costs at most `sharing pk / 2^160`**: one target for every
 user with the parameter of the input. -/
 theorem targetCost_le (h : KnownParams pk known) (x : D) (y : Rng) :
-    targetCost known ((builder N).graph.targets x y) ≤ sharing pk / 2 ^ 144 := by
+    targetCost known ((builder N).graph.targets x y) ≤ sharing pk / 2 ^ 160 := by
   rw [(builder N).targetCost_eq known x y]
   refine (sum_le_sharing pk _ _ (fun b => ?_) fun b b' hb hb' => ?_).trans
     (le_of_eq (mul_one_div _ _))
@@ -469,19 +469,19 @@ theorem targetCost_le (h : KnownParams pk known) (x : D) (y : Rng) :
     subst hu
     rfl
 
-/-- **A hash call costs at most `2 N / 2^256 + 2 · sharing pk / 2^144`.** (The bound needs
+/-- **A hash call costs at most `2 N / 2^256 + 2 · sharing pk / 2^160`.** (The bound needs
 `N / 2^256` only; the factor `2` keeps the form of the plan.) -/
 theorem cost_le_of_mem_lazyHash {z : State D Rng × HState (Coord N) (Val (N := N)) D Rng}
     (h : KnownParams pk z.2.known) {x : D}
     {w : Rng × State D Rng × HState (Coord N) (Val (N := N)) D Rng}
     (hw : w ∈ support ((lazyHash (builder N).graph x).run z)) :
-    w.2.2.cost ≤ z.2.cost + (2 * N / 2 ^ 256 + 2 * sharing pk / 2 ^ 144) := by
+    w.2.2.cost ≤ z.2.cost + (2 * N / 2 ^ 256 + 2 * sharing pk / 2 ^ 160) := by
   obtain ⟨s, hs⟩ := z
-  have hfind : findCost hs.known ((builder N).graph.claims x) ≤ 2 * N / 2 ^ 256 + sharing pk / 2 ^ 144 :=
+  have hfind : findCost hs.known ((builder N).graph.claims x) ≤ 2 * N / 2 ^ 256 + sharing pk / 2 ^ 160 :=
     (findCost_le h x).trans (add_le_add (ENNReal.div_le_div_right
       (le_mul_of_one_le_left zero_le (by norm_num)) _) le_rfl)
-  have htwo : 2 * (sharing pk : ℝ≥0∞) / 2 ^ 144 =
-      sharing pk / 2 ^ 144 + sharing pk / 2 ^ 144 := by
+  have htwo : 2 * (sharing pk : ℝ≥0∞) / 2 ^ 160 =
+      sharing pk / 2 ^ 160 + sharing pk / 2 ^ 160 := by
     rw [← ENNReal.add_div, two_mul]
   rw [lazyHash_run] at hw
   rcases hlog : s.log x with _ | y
@@ -519,9 +519,9 @@ theorem average_truncateHash (f : Digest → ℝ≥0∞) :
   rw [← average_equiv loHiEquiv.symm, average_prod]
   simp only [truncateHash_loHiEquiv_symm, average_const]
 
-/-- A uniform hash value is a given one with probability `2^-144`. -/
+/-- A uniform hash value is a given one with probability `2^-160`. -/
 theorem average_eq_digest (d : Digest) :
-    average (fun v : Digest => if v = d then (1 : ℝ≥0∞) else 0) = 1 / 2 ^ 144 := by
+    average (fun v : Digest => if v = d then (1 : ℝ≥0∞) else 0) = 1 / 2 ^ 160 := by
   rw [average_indicator, Finset.filter_eq', ite_eq_left (Finset.mem_univ _), Finset.card_singleton,
     show Fintype.card Digest = 2 ^ digestBits from Fintype.card_bitVec _, digestBits_eq]
   norm_num
@@ -551,12 +551,12 @@ theorem anyL_spec (h : KnownParams pk known) {x : D} {y : Rng}
     · exact absurd htg' (by simp [target])
   · exact absurd htg' (by simp [target])
 
-/-- **A fresh answer meets a target with probability at most `sharing pk / 2^144`**: one target
+/-- **A fresh answer meets a target with probability at most `sharing pk / 2^160`**: one target
 for every user with the parameter of the input, each the first `n` bytes of the answer. -/
 theorem average_anyL_le (h : KnownParams pk known) (x : D) :
     average (fun y : Rng =>
       if anyL known ((builder N).graph.targets x y) = true then (1 : ℝ≥0∞) else 0) ≤
-      sharing pk / 2 ^ 144 := by
+      sharing pk / 2 ^ 160 := by
   classical
   by_cases hex : ∃ y, anyL known ((builder N).graph.targets x y) = true
   · obtain ⟨y₀, hy₀⟩ := hex
@@ -592,13 +592,13 @@ theorem average_anyL_le (h : KnownParams pk known) (x : D) :
   · refine (average_mono fun y => ?_).trans ((average_const 0).le.trans zero_le)
     rw [ite_eq_right fun hy => hex ⟨y, hy⟩]
 
-/-- **A hash call sets the flag with probability at most `sharing pk / 2^144`.** -/
+/-- **A hash call sets the flag with probability at most `sharing pk / 2^160`.** -/
 theorem expectedValue_flag_lazyHash_le
     {z : State D Rng × HState (Coord N) (Val (N := N)) D Rng}
     (h : KnownParams pk z.2.known) (hz : Fresh z) (x : D) :
     expectedValue ((lazyHash (builder N).graph x).run z)
         (fun w => if w.2.1.flag = true then (1 : ℝ≥0∞) else 0) ≤
-      (if z.1.flag = true then 1 else 0) + sharing pk / 2 ^ 144 := by
+      (if z.1.flag = true then 1 else 0) + sharing pk / 2 ^ 160 := by
   obtain ⟨s, hs⟩ := z
   rcases hlog : s.log x with _ | y
   · rcases hfindL : findL hs.known ((builder N).graph.claims x) with _ | b

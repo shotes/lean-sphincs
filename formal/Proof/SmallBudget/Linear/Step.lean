@@ -26,7 +26,7 @@ theorem msg_ne_chain {x : HashInput} (hx : ForsSigner.IsMsgInput x) {p : PublicP
   obtain ⟨p', root, message, randomness, rfl⟩ := hx
   exact messageDigestInput_ne_tweakable _ _ _ _ _ _ _ (by rw [bytesLE_length]; omega)
 
-/-- A message-digest input is `3 n + 78` bytes; an encoding input at an `n`-byte message is `2 n + 26`. -/
+/-- A message-digest input is `3 n + 60` bytes; an encoding input at an `n`-byte message is `2 n + 26`. -/
 theorem msg_ne_enc {x : HashInput} (hx : ForsSigner.IsMsgInput x) {p : PublicParameter} {l : OtsKey}
     {m : HashInput} {c : Counter} (hm : m.length = hashBytes) : x ≠ Wots.encodingInput p l.1 l.2.1 l.2.2 m c := by
   obtain ⟨p', root, message, randomness, rfl⟩ := hx

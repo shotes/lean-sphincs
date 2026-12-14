@@ -6,7 +6,7 @@ public import Proof.SmallBudget.Contact.Weights
 
 /-! The order of first records: a recorded FORS leaf query `g` is later than `f` when its first record
 comes after the first record of `f` (`Later`). Also the guesses of a run, capped coefficients and settled leaves
-(`D = digestBits`, 144). -/
+(`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

@@ -39,14 +39,14 @@ noncomputable def freshBound (z Mg Mc : ℝ≥0∞) (T : ℕ) : ℝ≥0∞ :=
     (Mc + z ^ (T + 1) * (encodeFail * z) ^ encodingAttemptLimit) ^ numLayers / z ^ (T + 1)
 
 omit [Params] in
-/-- A certificate for `T` search queries over `N + 1` signatures, with room `2^-200` for the transfer. -/
+/-- A certificate for `T` search queries over `N + 1` signatures, with room `2^-180` for the transfer. -/
 def CertificateN (ρg ρc : ℝ≥0∞) (T N : ℕ) : Prop :=
   ∃ z Mg Mc : ℝ≥0∞, 1 ≤ z ∧ z ≠ ⊤ ∧
     (1 - ρg) * z + ρg * z * Mg ≤ Mg ∧ z ≤ Mg ∧
     (1 - ρc) * z + ρc * z * Mc ≤ Mc ∧ z ≤ Mc ∧
     ((N + 1 : ℕ) : ℝ≥0∞) * ((Mg + z ^ (T + 1) * (ρg * z) ^ 2 ^ 32) * z ^ 1 *
-        (Mc + z ^ (T + 1) * (ρc * z) ^ 2 ^ 32) ^ 3 / z ^ (T + 1)) + (2 : ℝ≥0∞)⁻¹ ^ 200 ≤
-      (2 : ℝ≥0∞)⁻¹ ^ 144
+        (Mc + z ^ (T + 1) * (ρc * z) ^ 2 ^ 32) ^ 3 / z ^ (T + 1)) + (2 : ℝ≥0∞)⁻¹ ^ 180 ≤
+      (2 : ℝ≥0∞)⁻¹ ^ 160
 
 end leanSphincs.Signing
 

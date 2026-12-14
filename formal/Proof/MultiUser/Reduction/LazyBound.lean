@@ -15,16 +15,16 @@ public import Proof.MultiUser.Simulator.RevealLaw
 The game with revealed keys, under the lazy table, ends in `Event r` or pays for its guesses with
 probability at most (`expectedValue_event_cost_le`)
 
-* `qH · coverMax + qH · 2 / 2^144`: the digest of the forgery is covered
+* `qH · coverMax + qH · 2 / 2^160`: the digest of the forgery is covered
   (`expectedValue_coverHit_le` with `lazyLaws` and `lazyGameLaws`);
-* `qH · sharing / 2^144`: an answer of the random oracle met a target (the flag);
-* `qH · sharing / 2^144`: a signed encoding has a collision;
-* `qH · (2N / 2^256 + 2 · sharing / 2^144)`: the cost of the guesses at hidden values;
+* `qH · sharing / 2^160`: an answer of the random oracle met a target (the flag);
+* `qH · sharing / 2^160`: a signed encoding has a collision;
+* `qH · (2N / 2^256 + 2 · sharing / 2^160)`: the cost of the guesses at hidden values;
 
 where `sharing = 1 + sharedPairs` for the revealed public keys. The revealed public keys have the
 parameters of a uniform table, so the expected number of pairs of users with the same parameter is
-at most `N (N - 1) / 2 / 2^144` (`expectedValue_sharedPairs_le`). Together:
-`qH · (coverMax + 6 / 2^144 + 2N / 2^256) + N (N - 1) / 2 · (1 / 2^144) · (qH · 4 / 2^144)`.
+at most `N (N - 1) / 2 / 2^160` (`expectedValue_sharedPairs_le`). Together:
+`qH · (coverMax + 6 / 2^160 + 2N / 2^256) + N (N - 1) / 2 · (1 / 2^160) · (qH · 4 / 2^160)`.
 
 With the tables that are not good (`average_not_good_le`) or have an encoding clash
 (`average_not_noEncClash_le`), this bounds the game of `N` keys from uniform seeds under the random
@@ -58,12 +58,12 @@ theorem indicator_le_three (A B C E : Prop) [Decidable A] [Decidable B] [Decidab
     exact bot_le
 
 /-- **The revealed keys have the parameters of a uniform table**: the expected number of pairs
-of users with the same parameter is at most `N (N - 1) / 2 / 2^144`. -/
+of users with the same parameter is at most `N (N - 1) / 2 / 2^160`. -/
 theorem expectedValue_sharedPairs_le :
     expectedValue ((simulateQ (lazySim (builder N).graph)
         (sequenceFin fun u : Fin N => revealPublicKey u)).run
           ((State.init : State D Rng), Hidden.State.init ∅))
-      (fun a => (sharedPairs a.1 : ℝ≥0∞)) ≤ (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 144) := by
+      (fun a => (sharedPairs a.1 : ℝ≥0∞)) ≤ (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 160) := by
   classical
   simp only [sharedPairs_cast]
   rw [expectedValue_finsetSum]
@@ -86,19 +86,19 @@ theorem expectedValue_sharedPairs_le :
     exact expectedValue_le_of_le _ fun a => by rw [ite_eq_right fun h => huv h.1]
 
 /-- **The game with revealed keys, under the lazy table**: it ends in `Event r` or pays for its
-guesses with probability at most `qH · (coverMax + 6 / 2^144 + 2N / 2^256)` and what users with
-the same parameter add, `sharedPairs · qH · 4 / 2^144` in expectation. -/
+guesses with probability at most `qH · (coverMax + 6 / 2^160 + 2N / 2^256)` and what users with
+the same parameter add, `sharedPairs · qH · 4 / 2^160` in expectation. -/
 theorem expectedValue_event_cost_le (qH r : ℕ) (A : Main N) :
     expectedValue ((simulateQ (lazySim (builder N).graph) (tableGame qH A)).run
           ((State.init : State D Rng), Hidden.State.init ∅))
         (fun w => (if Event r ((w.1, w.2.1), w.2.2) then 1 else 0) + w.2.2.cost) ≤
-      qH * (coverMax forsCovers totalHeight subtreeHeight N r + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) +
-        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 144) * (qH * (4 / 2 ^ 144)) := by
+      qH * (coverMax forsCovers totalHeight subtreeHeight N r + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) +
+        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 160) * (qH * (4 / 2 ^ 160)) := by
   classical
   rw [expectedValue_lazy_tableGame]
   refine (expectedValue_mono_of_support (h := fun a =>
-    qH * (coverMax forsCovers totalHeight subtreeHeight N r + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) +
-      (sharedPairs a.1 : ℝ≥0∞) * (qH * (4 / 2 ^ 144))) fun a ha => ?_).trans ?_
+    qH * (coverMax forsCovers totalHeight subtreeHeight N r + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) +
+      (sharedPairs a.1 : ℝ≥0∞) * (qH * (4 / 2 ^ 160))) fun a ha => ?_).trans ?_
   · obtain ⟨hstate, -, hcost, henc, -⟩ := start_of_mem_publicKeys ha
     have hflag0 : a.2.1.flag = false := by
       rw [hstate]
@@ -149,19 +149,19 @@ theorem expectedValue_event_cost_le (qH r : ℕ) (A : Main N) :
 /-- **The game of `N` keys.** From uniform seeds and under the random oracle, the game with `qH`
 hash calls and the request bound `r` is won with probability at most
 
-* `N (N - 1) / 2 · (1 / 2^256 + (1 + |sep|) / 2^288)`: the table is not good;
-* `N (N - 1) / 2 · 2 · (|KeyAt| · 2^32) / 2^288`: the table has an encoding clash;
-* `qH · (coverMax + 6 / 2^144 + 2N / 2^256)`: the covered digests, the flag, the collisions with
+* `N (N - 1) / 2 · (1 / 2^256 + (1 + |sep|) / 2^320)`: the table is not good;
+* `N (N - 1) / 2 · 2 · (|KeyAt| · 2^32) / 2^320`: the table has an encoding clash;
+* `qH · (coverMax + 6 / 2^160 + 2N / 2^256)`: the covered digests, the flag, the collisions with
   signed encodings and the guesses;
-* `N (N - 1) / 2 · (1 / 2^144) · (qH · 4 / 2^144)`: the same for users with the same
+* `N (N - 1) / 2 · (1 / 2^160) · (qH · 4 / 2^160)`: the same for users with the same
   parameter. -/
 theorem average_seededGame_le_bound (hb : 0 < keptHeight topLayer) (qH r : ℕ) (A : Main N) :
     Cover.average (fun seeds : Fin N → MasterSeed =>
         Pr{let z ← (simulateQ (impl D Rng) (seededGame qH A seeds)).run ∅}[Won r z.1]) ≤
-      ((N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + sep.card) / 2 ^ 288) +
-        (N * (N - 1) / 2 : ℕ) * (2 * (Fintype.card KeyAt * 2 ^ 32) / 2 ^ 288)) +
-      (qH * (coverMax forsCovers totalHeight subtreeHeight N r + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) +
-        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 144) * (qH * (4 / 2 ^ 144))) := by
+      ((N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + sep.card) / 2 ^ 320) +
+        (N * (N - 1) / 2 : ℕ) * (2 * (Fintype.card KeyAt * 2 ^ 32) / 2 ^ 320)) +
+      (qH * (coverMax forsCovers totalHeight subtreeHeight N r + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) +
+        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 160) * (qH * (4 / 2 ^ 160))) := by
   classical
   refine (average_seededGame_le_event hb qH r A).trans
     (add_le_add ?_ (expectedValue_event_cost_le qH r A))
@@ -183,27 +183,27 @@ theorem average_seededGame_le_bound (hb : 0 < keptHeight topLayer) (qH r : ℕ) 
 `hashes` hashes in the sense of `count_le`. -/
 theorem bound_le_forgeryBound (qH : ℕ) (c : ℝ≥0∞) {sep keys hashes : ℕ}
     (hcount : 1 + sep + 2 * (keys * 2 ^ 32) ≤ 2 * hashes + 1) :
-    ((N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + (sep : ℝ≥0∞)) / 2 ^ 288) +
-        (N * (N - 1) / 2 : ℕ) * (2 * ((keys : ℝ≥0∞) * 2 ^ 32) / 2 ^ 288)) +
-      (qH * (c + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) +
-        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 144) * (qH * (4 / 2 ^ 144))) ≤
+    ((N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + (sep : ℝ≥0∞)) / 2 ^ 320) +
+        (N * (N - 1) / 2 : ℕ) * (2 * ((keys : ℝ≥0∞) * 2 ^ 32) / 2 ^ 320)) +
+      (qH * (c + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) +
+        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 160) * (qH * (4 / 2 ^ 160))) ≤
       forgeryBound N qH hashes c := by
-  have hXX : ((2 : ℝ≥0∞) ^ 288)⁻¹ = (2 ^ 144)⁻¹ * (2 ^ 144)⁻¹ := by
+  have hXX : ((2 : ℝ≥0∞) ^ 320)⁻¹ = (2 ^ 160)⁻¹ * (2 ^ 160)⁻¹ := by
     rw [← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), ← pow_add]
   have hcast : 1 + (sep : ℝ≥0∞) + 2 * ((keys : ℝ≥0∞) * 2 ^ 32) ≤ 2 * (hashes : ℝ≥0∞) + 1 := by
     exact_mod_cast hcount
-  calc ((N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + (sep : ℝ≥0∞)) / 2 ^ 288) +
-        (N * (N - 1) / 2 : ℕ) * (2 * ((keys : ℝ≥0∞) * 2 ^ 32) / 2 ^ 288)) +
-      (qH * (c + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) +
-        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 144) * (qH * (4 / 2 ^ 144)))
-      = qH * (c + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) + (N * (N - 1) / 2 : ℕ) *
+  calc ((N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + (sep : ℝ≥0∞)) / 2 ^ 320) +
+        (N * (N - 1) / 2 : ℕ) * (2 * ((keys : ℝ≥0∞) * 2 ^ 32) / 2 ^ 320)) +
+      (qH * (c + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) +
+        (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 160) * (qH * (4 / 2 ^ 160)))
+      = qH * (c + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) + (N * (N - 1) / 2 : ℕ) *
           ((2 ^ 256)⁻¹ + ((1 + (sep : ℝ≥0∞) + 2 * ((keys : ℝ≥0∞) * 2 ^ 32)) + 4 * qH) *
-            (2 ^ 288)⁻¹) := by
+            (2 ^ 320)⁻¹) := by
         simp only [div_eq_mul_inv]
         rw [hXX]
         ring
-    _ ≤ qH * (c + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) + (N * (N - 1) / 2 : ℕ) *
-          ((2 ^ 256)⁻¹ + ((2 * (hashes : ℝ≥0∞) + 1) + 4 * qH) * (2 ^ 288)⁻¹) := by
+    _ ≤ qH * (c + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) + (N * (N - 1) / 2 : ℕ) *
+          ((2 ^ 256)⁻¹ + ((2 * (hashes : ℝ≥0∞) + 1) + 4 * qH) * (2 ^ 320)⁻¹) := by
         gcongr
     _ = forgeryBound N qH hashes c := by
         unfold forgeryBound

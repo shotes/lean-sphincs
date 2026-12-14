@@ -5,7 +5,7 @@ public import Proof.SmallBudget.Contact.Signing
 @[expose] public section
 
 /-! The event A4 of the contact potential against a completed table (`A4ev`), which storing a fresh
-answer keeps (`a4ev_store`) (`D = digestBits`, 144). -/
+answer keeps (`a4ev_store`) (`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

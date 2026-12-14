@@ -256,7 +256,7 @@ theorem FailsFull.bind_option {α β : Type} {oa : OracleComp TwoHash (Option β
     exact h₂ b w.2 o ho hn
 
 /-- A block of `2^31` randomizers lies in the `2^32` randomizers from `R` on. -/
-theorem exists_offset {w : ℕ} (hw : w = 144) (R : BitVec w) (j : ℕ) (hj : j < 2 ^ 31) :
+theorem exists_offset {w : ℕ} (hw : w = 160) (R : BitVec w) (j : ℕ) (hj : j < 2 ^ 31) :
     ∃ t < 2 ^ 32, R + BitVec.ofNat w t =
       BitVec.ofNat w (((R.toNat / 2 ^ 31 + 1) % 2 ^ (w - 31)) * 2 ^ 31 + j) := by
   subst hw

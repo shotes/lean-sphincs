@@ -12,8 +12,8 @@ The bound on the tables that are not `Good` counts the parts of `sep` and the en
 encodings, `v (w - 1)` chain steps, its derivation, its public key, a tree node and its `v` secrets;
 per FORS instance its `k` derivations, `k 2^a` secrets, `k 2^a` leaves, at most `k 2^a` nodes and
 `T_k`; and the spine, the derivation of the surrogates and the surrogates. For the keys of height
-`28` in `3` layers of height `5` and below, with `16` FORS trees of height `10`, `hashCount` is at most
-`2^60 + 2^56` (`hashCount_h28`).
+`30` in `3` layers of height `5` and below, with `17` FORS trees of height `10`, `hashCount` is at most
+`2^62 + 2^58` (`hashCount_h30`).
 -/
 
 namespace leanSphincs.MultiUser.Core
@@ -213,11 +213,11 @@ theorem count_le : 1 + sep.card + 2 * (Fintype.card KeyAt * 2 ^ 32) ≤ 2 * hash
       2 ^ totalHeight * (forsTrees * (3 * 2 ^ forsHeight + 1) + 1) := by ring
   omega
 
-/-- **The keys of height `28` have at most `2^60 + 2^56` hashes**: `3` layers, the lower two of height
-`5`, and `16` FORS trees of height `10`. -/
-theorem hashCount_h28 (hH : totalHeight = 28) (hd : numLayers = 3) (hl : lowerHeight = 5)
-    (hk : forsTrees = 16) (ha : forsHeight = 10) : hashCount ≤ 2 ^ 60 + 2 ^ 56 := by
-  have hkey : keyCount = 2 ^ 18 + 2 ^ 23 + 2 ^ 28 := by
+/-- **The keys of height `30` have at most `2^62 + 2^58` hashes**: `3` layers, the lower two of height
+`5`, and `17` FORS trees of height `10`. -/
+theorem hashCount_h30 (hH : totalHeight = 30) (hd : numLayers = 3) (hl : lowerHeight = 5)
+    (hk : forsTrees = 17) (ha : forsHeight = 10) : hashCount ≤ 2 ^ 62 + 2 ^ 58 := by
+  have hkey : keyCount = 2 ^ 20 + 2 ^ 25 + 2 ^ 30 := by
     rw [keyCount_eq, hd, hl, hH]
     simp [Finset.sum_range_succ]
   have htop : layerHeight topLayer - keptHeight topLayer ≤ 32 :=

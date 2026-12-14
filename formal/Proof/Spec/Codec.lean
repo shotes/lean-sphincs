@@ -27,8 +27,8 @@ def encDigest (d : Digest) : Bytes := bytesLE hashBytes d
 /-- A public key as `P ‖ root`. -/
 def encPublicKey (pk : PublicKey) : Bytes := bytesLE hashBytes pk.parameter ++ bytesLE hashBytes pk.root
 
-/-- A message as its 36 bytes. -/
-def encMessage (m : Message) : Bytes := bytesLE 36 m
+/-- A message as its 40 bytes. -/
+def encMessage (m : Message) : Bytes := bytesLE 40 m
 
 /-- A seed as its 32 bytes. -/
 def encSeed (seed : MasterSeed) : Bytes := bytesLE 32 seed
@@ -48,7 +48,7 @@ def encSecretKey (b : ℕ) (sk : Seeded.SecretKey) : SecretKey where
   surrogates := (List.range (keptHeightTop b)).map fun j ↦ bytesLE hashBytes (sk.surrogates (b + j))
 where
   /-- The levels of the top tree above its kept part. -/
-  keptHeightTop (b : ℕ) : ℕ := 18 - b
+  keptHeightTop (b : ℕ) : ℕ := 20 - b
 
 /-- The spec's hashes, as functions, agree with the proofs' two fixed hash functions: the 32 bytes of
 the Keccak-256 answer, and the first bytes of the SHAKE256 answer for a read within its length. -/

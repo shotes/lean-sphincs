@@ -11,8 +11,8 @@ A `Certificate` names a tuning of `momentBound` and a value that the kernel then
 file finds them: `Search.tune` looks for a tuning with a small bound, and `Search.certificate`
 prints the certificate as a theorem to paste.
 
-    #eval Search.certificate "standard_users40" "table_16_10" table_16_10
-      (h := 28) (b := 20) (ν := 40) (r := 340000)
+    #eval Search.certificate "standard_users40" "table_17_10" table_17_10
+      (h := 30) (b := 20) (ν := 40) (r := 130687)
 
 The last level `L` is the last row of the table unless given. No proof uses this file. A poor
 tuning gives a weaker bound and never a wrong one.

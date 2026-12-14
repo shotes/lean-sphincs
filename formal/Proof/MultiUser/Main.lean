@@ -25,12 +25,12 @@ With the transfer from the random oracles to the permutation
 multi-user strong unforgeability of the scheme of `Scheme/Spec.lean` in the counting mode
 `{direct, sign, verifier}`, for both profiles at `2^10, 2^20, 2^30, 2^40` users:
 
-| users  | standard (340000 signatures) | automated (32610000 signatures) |
+| users  | standard (130687 signatures) | automated (33981680 signatures) |
 |--------|------------------------------|---------------------------------|
-| `2^10` | 138 bits                     | 139 bits                        |
-| `2^20` | 134 bits                     | 136 bits                        |
-| `2^30` | 130 bits                     | 133 bits                        |
-| `2^40` | 126 bits                     | 130 bits                        |
+| `2^10` | 154 bits                     | 155 bits                        |
+| `2^20` | 148 bits                     | 151 bits                        |
+| `2^30` | 144 bits                     | 147 bits                        |
+| `2^40` | 140 bits                     | 144 bits                        |
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -65,37 +65,37 @@ theorem keptHeight_pos_automated : 0 < @keptHeight Profile.automated.params
 
 /-! ## The standard profile -/
 
-/-- **Multi-user strong unforgeability, standard profile, `2^10` users: 138 bits.** -/
+/-- **Multi-user strong unforgeability, standard profile, `2^10` users: 154 bits.** -/
 theorem stronglyUnforgeable_standard_users10 :
-    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 10) [({.signTarget}, 340000)]
-      {.direct, .sign, .verifier} 138 :=
+    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 10) 130687
+      {.direct, .sign, .verifier} 154 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.standard _
     (fun n _ hn => @muRomBound Profile.standard.params keptHeight_pos_standard n _
       (coverMax_standard_users10 n hn))
     harith_standard_users10
 
-/-- **Multi-user strong unforgeability, standard profile, `2^20` users: 134 bits.** -/
+/-- **Multi-user strong unforgeability, standard profile, `2^20` users: 148 bits.** -/
 theorem stronglyUnforgeable_standard_users20 :
-    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 20) [({.signTarget}, 340000)]
-      {.direct, .sign, .verifier} 134 :=
+    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 20) 130687
+      {.direct, .sign, .verifier} 148 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.standard _
     (fun n _ hn => @muRomBound Profile.standard.params keptHeight_pos_standard n _
       (coverMax_standard_users20 n hn))
     harith_standard_users20
 
-/-- **Multi-user strong unforgeability, standard profile, `2^30` users: 130 bits.** -/
+/-- **Multi-user strong unforgeability, standard profile, `2^30` users: 144 bits.** -/
 theorem stronglyUnforgeable_standard_users30 :
-    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 30) [({.signTarget}, 340000)]
-      {.direct, .sign, .verifier} 130 :=
+    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 30) 130687
+      {.direct, .sign, .verifier} 144 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.standard _
     (fun n _ hn => @muRomBound Profile.standard.params keptHeight_pos_standard n _
       (coverMax_standard_users30 n hn))
     harith_standard_users30
 
-/-- **Multi-user strong unforgeability, standard profile, `2^40` users: 126 bits.** -/
+/-- **Multi-user strong unforgeability, standard profile, `2^40` users: 140 bits.** -/
 theorem stronglyUnforgeable_standard_users40 :
-    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 40) [({.signTarget}, 340000)]
-      {.direct, .sign, .verifier} 126 :=
+    Model.StronglyUnforgeable (Spec.scheme .standard) (2 ^ 40) 130687
+      {.direct, .sign, .verifier} 140 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.standard _
     (fun n _ hn => @muRomBound Profile.standard.params keptHeight_pos_standard n _
       (coverMax_standard_users40 n hn))
@@ -103,37 +103,37 @@ theorem stronglyUnforgeable_standard_users40 :
 
 /-! ## The automated profile -/
 
-/-- **Multi-user strong unforgeability, automated profile, `2^10` users: 139 bits.** -/
+/-- **Multi-user strong unforgeability, automated profile, `2^10` users: 155 bits.** -/
 theorem stronglyUnforgeable_automated_users10 :
-    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 10) [({.signTarget}, 32610000)]
-      {.direct, .sign, .verifier} 139 :=
+    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 10) 33981680
+      {.direct, .sign, .verifier} 155 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.automated _
     (fun n _ hn => @muRomBound Profile.automated.params keptHeight_pos_automated n _
       (coverMax_automated_users10 n hn))
     harith_automated_users10
 
-/-- **Multi-user strong unforgeability, automated profile, `2^20` users: 136 bits.** -/
+/-- **Multi-user strong unforgeability, automated profile, `2^20` users: 151 bits.** -/
 theorem stronglyUnforgeable_automated_users20 :
-    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 20) [({.signTarget}, 32610000)]
-      {.direct, .sign, .verifier} 136 :=
+    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 20) 33981680
+      {.direct, .sign, .verifier} 151 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.automated _
     (fun n _ hn => @muRomBound Profile.automated.params keptHeight_pos_automated n _
       (coverMax_automated_users20 n hn))
     harith_automated_users20
 
-/-- **Multi-user strong unforgeability, automated profile, `2^30` users: 133 bits.** -/
+/-- **Multi-user strong unforgeability, automated profile, `2^30` users: 147 bits.** -/
 theorem stronglyUnforgeable_automated_users30 :
-    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 30) [({.signTarget}, 32610000)]
-      {.direct, .sign, .verifier} 133 :=
+    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 30) 33981680
+      {.direct, .sign, .verifier} 147 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.automated _
     (fun n _ hn => @muRomBound Profile.automated.params keptHeight_pos_automated n _
       (coverMax_automated_users30 n hn))
     harith_automated_users30
 
-/-- **Multi-user strong unforgeability, automated profile, `2^40` users: 130 bits.** -/
+/-- **Multi-user strong unforgeability, automated profile, `2^40` users: 144 bits.** -/
 theorem stronglyUnforgeable_automated_users40 :
-    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 40) [({.signTarget}, 32610000)]
-      {.direct, .sign, .verifier} 130 :=
+    Model.StronglyUnforgeable (Spec.scheme .automated) (2 ^ 40) 33981680
+      {.direct, .sign, .verifier} 144 :=
   stronglyUnforgeable_signMode_of_muRom_accept Profile.automated _
     (fun n _ hn => @muRomBound Profile.automated.params keptHeight_pos_automated n _
       (coverMax_automated_users40 n hn))

@@ -198,13 +198,13 @@ theorem tries_shape : @Shape Par.params := ⟨rfl, rfl, rfl, rfl, rfl⟩
 /-- The base randomizer. -/
 theorem tries_base (hH : Agree H T) (prf : HashOutput) (P : PublicParameter) (msg : Message) :
     BitVec.ofNat digestBits (toNat ((H.keccak256 (bytesLE 32 prf ++ bytesLE hashBytes P ++ FRAME ++
-      bytesLE 36 msg)).take N)) = deriveRandomizer (m := Id) prf P msg := by
-  have hin : bytesLE 32 prf ++ bytesLE hashBytes P ++ FRAME ++ bytesLE 36 msg =
+      bytesLE 40 msg)).take N)) = deriveRandomizer (m := Id) prf P msg := by
+  have hin : bytesLE 32 prf ++ bytesLE hashBytes P ++ FRAME ++ bytesLE 40 msg =
       randomizerHashInput prf P msg := by
     rw [randomizerHashInput, ← sign_frame, List.append_assoc]
   rw [hin, hH.keccak, sign_toNat_take, sign_length_bytesLE, sign_toNat_bytesLE32]
   have hp : (256 : ℕ) ^ (32 - N) = 2 ^ (hashOutputBits - digestBits) := by
-    rw [show hashOutputBits - digestBits = 112 from rfl, show 32 - N = 14 from rfl]
+    rw [show hashOutputBits - digestBits = 96 from rfl, show 32 - N = 12 from rfl]
     norm_num
   rw [hp]
   unfold deriveRandomizer truncateHashBE TargetSum.outputValue
@@ -270,13 +270,13 @@ theorem signTries_le_sum (hH : Agree H T) (sk : Seeded.SecretKey) (msg : Message
     (hloop : signDigestLoop (m := Id) sk msg digestAttemptLimit
       (deriveRandomizer (m := Id) sk.prf sk.parameter msg) = some (r, i)) :
     signTries H (encSecretKey Par.b sk) (encMessage msg) ≤
-      randomizerTries H (encSecretKey Par.b sk) (bytesLE 36 msg) ATTEMPTS
+      randomizerTries H (encSecretKey Par.b sk) (bytesLE 40 msg) ATTEMPTS
           (toNat ((H.keccak256 (bytesLE 32 sk.prf ++ bytesLE hashBytes sk.parameter ++ FRAME ++
-            bytesLE 36 msg)).take N)) +
+            bytesLE 40 msg)).take N)) +
         ∑ lay : Layer, counterTries H (bytesLE hashBytes sk.parameter) (layerAddress lay)
           (treeIndexAt i lay).val (leafIndexAt i lay).val (layerMessage (m := Id) sk i lay) ATTEMPTS 0 := by
   have hrand := sign_randomizer_bridge hH sk msg ATTEMPTS (toNat ((H.keccak256 (bytesLE 32 sk.prf ++
-    bytesLE hashBytes sk.parameter ++ FRAME ++ bytesLE 36 msg)).take N))
+    bytesLE hashBytes sk.parameter ++ FRAME ++ bytesLE 40 msg)).take N))
   rw [tries_base hH, ← tries_digestLimit, hloop, tries_digestLimit] at hrand
   have hb : (bottomLayer : Layer).val ≠ 0 := by
     show (2 : ℕ) ≠ 0
@@ -362,13 +362,13 @@ variable [Par] (f : QueryImpl HashSpec Id) (T : HashInput → ShakeOutput) {H : 
 theorem randomizerTries_le (hH : @Agree _ (idHash f) (idShake T) H T) (sk : Seeded.SecretKey)
     (msg : Message) (R0 : Randomness) {γ : Type} (success : ℕ → Index → OracleComp TwoHash γ) :
     ∀ n t Rn : ℕ, BitVec.ofNat digestBits Rn = R0 + BitVec.ofNat digestBits t →
-      randomizerTries H (encSecretKey Par.b sk) (bytesLE 36 msg) n Rn ≤
+      randomizerTries H (encSecretKey Par.b sk) (bytesLE 40 msg) n Rn ≤
         fcnt f T (Signing.search (Signing.digestInputs sk msg R0) Signing.landDecode success n t)
   | 0, _, _, _ => Nat.zero_le _
   | n + 1, t, Rn, hR => by
     let _ := idHash f
     let _ := idShake T
-    have hbe : be N Rn = bytesBE hashBytes (BitVec.ofNat digestBits Rn) := sign_be_eq 18 Rn
+    have hbe : be N Rn = bytesBE hashBytes (BitVec.ofNat digestBits Rn) := sign_be_eq 20 Rn
     have hnext : BitVec.ofNat digestBits ((Rn + 1) % 2 ^ (8 * N)) =
         R0 + BitVec.ofNat digestBits (t + 1) := by
       rw [show BitVec.ofNat digestBits ((Rn + 1) % 2 ^ (8 * N)) = BitVec.ofNat digestBits Rn + 1 from
@@ -384,11 +384,11 @@ theorem randomizerTries_le (hH : @Agree _ (idHash f) (idShake T) H T) (sk : Seed
       rw [sign_messageDigest_eq, digestIndex_truncate, hin]
       rfl
     have hcond : ((position (Id.run (Gen.digest H (be N Rn) (encSecretKey Par.b sk).P
-        (encSecretKey Par.b sk).root (bytesLE 36 msg))).1 2).2 < 2 ^ (encSecretKey Par.b sk).b) ↔
+        (encSecretKey Par.b sk).root (bytesLE 40 msg))).1 2).2 < 2 ^ (encSecretKey Par.b sk).b) ↔
         Landed (blockIndex (f (Signing.digestInputs sk msg R0 t))) := by
       rw [hbe]
       show (position (Gen.digest H (bytesBE hashBytes (BitVec.ofNat digestBits Rn))
-        (bytesLE hashBytes sk.parameter) (bytesLE hashBytes sk.root) (bytesLE 36 msg)).1 2).2 <
+        (bytesLE hashBytes sk.parameter) (bytesLE hashBytes sk.root) (bytesLE 40 msg)).1 2).2 <
           2 ^ Par.b ↔ _
       rw [hd, ← hidx]
       exact sign_landed_iff _
@@ -464,7 +464,7 @@ theorem signTries_le_fcnt (hH : @Agree _ (idHash f) (idShake T) H T) (sk : Seede
   have hA := randomizerTries_le f T hH sk msg base
     (fun t index ↦ pure (base + BitVec.ofNat digestBits t, index)) ATTEMPTS 0
     (toNat ((H.keccak256 (bytesLE 32 sk.prf ++ bytesLE hashBytes sk.parameter ++ FRAME ++
-      bytesLE 36 msg)).take N)) (by rw [tries_base hH, hb]; simp)
+      bytesLE 40 msg)).take N)) (by rw [tries_base hH, hb]; simp)
   rw [← tries_digestLimit, ← Signing.signDigestLoop_eq_search, tries_digestLimit] at hA
   rw [tries_digestLimit] at hcount
   have hB : ∀ lay : Layer, counterTries H (bytesLE hashBytes sk.parameter) (layerAddress lay)

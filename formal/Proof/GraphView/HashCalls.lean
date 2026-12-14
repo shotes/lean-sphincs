@@ -87,7 +87,7 @@ theorem hashCalls_otsSecrets (f : QueryImpl HashSpec Id) (parameter : PublicPara
   simp only [Seeded.otsSecrets, hashCalls_bind, hashCalls_deriveSecrets, hashCalls_pure,
     Nat.add_zero]
 
-/-- A one-time key costs `1 + v (w - 1)` calls: `1 + 36 · 15 = 541`. -/
+/-- A one-time key costs `1 + v (w - 1)` calls: `1 + 40 · 15 = 601`. -/
 theorem hashCalls_oneTimePublicKey (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     (lay : Layer) (tree : TreeIndex) (leaf : LeafIndex) (seed : MasterSeed) :
     hashCalls f (Seeded.oneTimePublicKey parameter lay tree leaf seed :
@@ -100,7 +100,7 @@ theorem hashCalls_oneTimePublicKey (f : QueryImpl HashSpec Id) (parameter : Publ
     hashCalls_chainWalk f parameter lay tree leaf chain 0 (chainLength - 1) value (by omega)
   simp only [walk, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
-/-- The hash calls of a one-time leaf with one node of its tree: `1 + v (w - 1) + 1 + 1 = 543`. -/
+/-- The hash calls of a one-time leaf with one node of its tree: `1 + v (w - 1) + 1 + 1 = 603`. -/
 def leafCost : Nat := 1 + numChains * (chainLength - 1) + 2
 
 omit [ShakeTable] in

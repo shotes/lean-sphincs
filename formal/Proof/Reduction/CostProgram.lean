@@ -41,33 +41,33 @@ theorem joinHalves_toNat (low high : Digest) :
   rfl
 
 omit [ShakeTable] in
-private theorem low_of_join {D l h : Nat} (hc : D = 144) (hl : l < 2 ^ D) :
+private theorem low_of_join {D l h : Nat} (hc : D = 160) (hl : l < 2 ^ D) :
     (h * 2 ^ D + l) % 2 ^ 256 % 2 ^ D = l := by
   subst hc
   omega
 
 omit [ShakeTable] in
-private theorem high_of_join {D l h : Nat} (hc : D = 144) (hl : l < 2 ^ D) :
+private theorem high_of_join {D l h : Nat} (hc : D = 160) (hl : l < 2 ^ D) :
     (h * 2 ^ D + l) % 2 ^ 256 / 2 ^ D % 2 ^ D = h % 2 ^ (256 - D) := by
   subst hc
   simp only [Nat.reduceSub]
   omega
 
 omit [ShakeTable] in
-private theorem join_of_halves {D x : Nat} (hc : D = 144) (hx : x < 2 ^ 256) :
+private theorem join_of_halves {D x : Nat} (hc : D = 160) (hx : x < 2 ^ 256) :
     (x / 2 ^ D % 2 ^ D * 2 ^ D + x % 2 ^ D) % 2 ^ 256 = x := by
   subst hc
   omega
 
 omit [ShakeTable] in
-private theorem join_of_clip {D l h : Nat} (hc : D = 144) :
+private theorem join_of_clip {D l h : Nat} (hc : D = 160) :
     (h % 2 ^ (256 - D) * 2 ^ D + l) % 2 ^ 256 = (h * 2 ^ D + l) % 2 ^ 256 := by
   subst hc
   simp only [Nat.reduceSub]
   omega
 
 omit [ShakeTable] in
-private theorem clip_add {D h u : Nat} (hc : D = 144) :
+private theorem clip_add {D h u : Nat} (hc : D = 160) :
     (h + u) % 2 ^ D % 2 ^ (256 - D) = u % 2 ^ (256 - D) ↔ h % 2 ^ (256 - D) = 0 := by
   subst hc
   simp only [Nat.reduceSub]

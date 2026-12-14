@@ -4,15 +4,15 @@
     python3 scripts/check.py --write   writes src/LeanSphincs.sol and test/LeanSphincs.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
-The scheme is sphincs.py's: hash values of 18 bytes, FORS of 16 trees of height 10, three layers of
-trees of heights 5, 5 and 18 (bottom first) of WOTS+C keys of 36 chains of length 16 whose digits sum to 340,
-messages of 36 bytes, signatures of 5,646 bytes. Every key and signature here is made and checked by sphincs.py,
+The scheme is sphincs.py's: hash values of 20 bytes, FORS of 17 trees of height 10, three layers of
+trees of heights 5, 5 and 20 (bottom first) of WOTS+C keys of 40 chains of length 16 whose digits sum to 375,
+messages of 40 bytes, signatures of 6,772 bytes. Every key and signature here is made and checked by sphincs.py,
 run with pycryptodome's Keccak-256 and hashlib's SHAKE256 in place of its pure-Python sponge.
 
 src/LeanSphincs.sol is the verifier, `verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)`, in
 inline assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its
-code). The public key P || root is two words, P and the root at the start of theirs, whose 14 low bytes must be
-zero; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 35 at the start of their word, whose 28
+code). The public key P || root is two words, P and the root at the start of theirs, whose 12 low bytes must be
+zero; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 39 at the start of their word, whose 24
 low bytes must be zero: a key and a message have one encoding. A bad signature gives false; bad calldata reverts.
 
 test/LeanSphincs.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each, and one
@@ -22,12 +22,12 @@ byte of the signature, every bit of the key, the message and the counters, other
 one-time key on each layer signs at a sum one below and one above the target, and signatures made for a root that
 differs in one bit, a bit in each of its bytes. It also checks the verifier's sum of the digits of a WOTS+C code
 against a plain sum, on edge patterns. The standard-profile keys keep only the first 2^10 leaves of the top tree (a
-verifier does not depend on the profile), so bits 10 to 17 of their top leaf are zero; four additional vectors sign at
-fixed top-tree leaves (0x3ffff, 0x2a555, 0x15aaa, 0x20000) using single-leaf keys so every bit of the top leaf is
+verifier does not depend on the profile), so bits 10 to 19 of their top leaf are zero; four additional vectors sign at
+fixed top-tree leaves (0xfffff, 0xaa555, 0x55aaa, 0x80000) using single-leaf keys so every bit of the top leaf is
 exercised as both 0 and 1. Each valid call is also made in the other encodings that the ABI decoder takes, and is
 accepted: the signature 32 bytes further on (the offset word 0xc0), a padding byte set, a byte after the padding.
 
-The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500):
+The verifier's gas is measured on Cancun for a warm call from a contract (a cold account adds 2,500):
 a call whose three digit sums are T has constant cost plus a per-digit branch cost in `chain()`, so `--measure` runs
 it on GAS_SAMPLE signatures, fits the exact per-digit costs (verifying zero residual on every sample), and maximizes
 over all valid WOTS+C digit vectors summing to T to obtain the exact worst-case upper bound (gas.json). Any other
@@ -79,14 +79,14 @@ def ones(lane, count):
 
 
 def digit_sum4():
-    """The sum of the 36 digits of 4 bits, the first 144 bits of the word `digits`, in lanes: the Yul statements
+    """The sum of the 40 digits of 4 bits, the first 160 bits of the word `digits`, in lanes: the Yul statements
     that set `d`, the Yul expression of the sum, and the same computation in Python, over 256-bit words.
 
-    No lane carries, for any word. The 144 bits are shifted down; a first fold adds the two digits of each lane of 8
+    No lane carries, for any word. The 160 bits are shifted down; a first fold adds the two digits of each lane of 8
     bits (the digits 2i and 2i + 1), at most 2 x 15 = 30 < 2^8; a second adds the two 8-bit lanes of each lane of
-    16 bits (four digits), at most 60 < 2^16. The product by the sum of 2^(16 j), j < 9, holds in its lane m the
-    sum of lanes 0 to m: at most 36 x 15 = 540 < 2^16, so no partial sum reaches the lane above, and its top lane
-    (bits 128 to 143) is the sum of all the digits; the product is taken mod 2^256, which drops only bits above
+    16 bits (four digits), at most 60 < 2^16. The product by the sum of 2^(16 j), j < 10, holds in its lane m the
+    sum of lanes 0 to m: at most 40 x 15 = 600 < 2^16, so no partial sum reaches the lane above, and its top lane
+    (bits 144 to 159) is the sum of all the digits; the product is taken mod 2^256, which drops only bits above
     that lane."""
     m8, m16, one, top = ones(8, V // 2) * 15, ones(16, V // 4) * 255, ones(16, V // 4), 4 * V - 16
     fold = ["let d := shr(%d, digits)" % (256 - 4 * V),
@@ -104,7 +104,7 @@ def digit_sum4():
 
 def digit_patterns():
     """Words to check the sum of the digits on: for each lane of two digits, its 256 values, the other digits all
-    0, all 15, alternately 15 and 0, or those of a hash, the 112 bits past the code all 0 or all 1; and words of
+    0, all 15, alternately 15 and 0, or those of a hash, the 96 bits past the code all 0 or all 1; and words of
     hashes."""
     tail = (1 << (256 - 4 * V)) - 1
     code = ~tail & ((1 << 256) - 1)
@@ -124,7 +124,7 @@ def chain_tree(step, last, unchanged):
     running in the `if` and leaving the function, the upper part after it; the leaf of a digit x runs the steps
     x, ..., 14 with constant positions: `step` for all but the last, `last` for the step 14, whose hash is the
     chain's end; the leaf of digit 15 (no step) is `unchanged`. The splits make the expected number of tests least,
-    the digits weighted by their law in a codeword of sum T (the law of one of 36 digits whose sum is T)."""
+    the digits weighted by their law in a codeword of sum T (the law of one of 40 digits whose sum is T)."""
     weight = [scheme.n_sum(V - 1, W, T - x) for x in range(W)]
     best = {}
 
@@ -148,23 +148,23 @@ def chain_tree(step, last, unchanged):
 def verifier_source():
     """The Solidity source of the verifier: inline assembly, loops unrolled.
 
-    Memory: P at 0x00, the 22-byte address after it at 0x12 (sphincs.py's `adrs`: the layer at 0x12, the tree at
-    0x13, the type at 0x1b, the key pair at 0x1c, the two words at 0x20 and 0x24), the payload after that at 0x28,
-    so a chain step or a FORS leaf hashes 0x3a bytes from 0 (P, the address and one hash value) and a node 0x4c
+    Memory: P at 0x00, the 22-byte address after it at 0x14 (sphincs.py's `adrs`: the layer at 0x14, the tree at
+    0x15, the type at 0x1d, the key pair at 0x1e, the two words at 0x22 and 0x26), the payload after that at 0x2a,
+    so a chain step or a FORS leaf hashes 0x3e bytes from 0 (P, the address and one hash value) and a node 0x52
     (two hash values).
 
-    A hash value stays a 32-byte word whose first 18 bytes count: `mstore(0x28, h)` puts it where the next hash
-    reads it (the 14 bytes written after it are either overwritten or past the hashed length), so no value is
+    A hash value stays a 32-byte word whose first 20 bytes count: `mstore(0x2a, h)` puts it where the next hash
+    reads it (the 12 bytes written after it are either overwritten or past the hashed length), so no value is
     shifted or masked.
 
-    An address is written whole (one `mstore`) or by its low bytes (below): the chain at 0x23, the step at
-    0x27. Whole, it is the 22 low bytes of a word written at 0x08, a word that ends where the payload starts: the
+    An address is written whole (one `mstore`) or by its low bytes (below): the chain at 0x25, the step at
+    0x29. Whole, it is the 22 low bytes of a word written at 0x0a, a word that ends where the payload starts: the
     write never touches a payload, whether the payload is in place or not, and leaves nothing after the address.
-    Its 10 high bytes fall on the bytes 8 to 17 of P, so the word carries them (`tail`, taken from P once, by two
-    shifts that drop the rest of the word P) and writes them again. The bytes 0 to 7 of P stay from the 32-byte
-    write of P, and the address covers what that write left after P's 18 bytes. The word is tail | layer << 168 |
+    Its 10 high bytes fall on the bytes 10 to 19 of P, so the word carries them (`tail`, taken from P once, by two
+    shifts that drop the rest of the word P) and writes them again. The bytes 0 to 9 of P stay from the 32-byte
+    write of P, and the address covers what that write left after P's 20 bytes. The word is tail | layer << 168 |
     tree << 104 | type << 96 | key pair << 64 | word << 32 | word, assembled by `or`, without masks: each field
-    fits its place. (Written at 0x12, the word would run 10 bytes into the payload: every address would have to be
+    fits its place. (Written at 0x14, the word would run 10 bytes into the payload: every address would have to be
     written before its payload, and the index of a node, the last field, shifted at every node.)
 
     A low byte x at `a` is written as the word x << 248 at `a`, before the bytes after `a` are: the word sets `a`
@@ -173,30 +173,30 @@ def verifier_source():
 
     A node of a path hashes the value and its sibling, the value on the left or on the right by the low bit of
     its index. Each block of a path stores the hash of the level below as a word at the value's place (the first
-    block stores the value it is given), copies the sibling from the calldata, 18 bytes exactly, on the other side
+    block stores the value it is given), copies the sibling from the calldata, 20 bytes exactly, on the other side
     (on the right it overwrites the tail of the value; on the left the tail of the value is past the hashed
     length), shifts the index and writes the parent's address; the function ends with the hash of the top node.
-    The place of the value is read in a constant, `byte(bit, 0x283a...)`, and the sibling's is their sum minus
-    it: 6 gas for the place, where a multiplication by 18 and an addition would take 14.
+    The place of the value is read in a constant, `byte(bit, 0x2a3e...)`, and the sibling's is their sum minus
+    it: 6 gas for the place, where a multiplication by 20 and an addition would take 14.
 
-    The digest input is R | P | root | 0x00 | 40 | the context | m at 0x00, 0x12, 0x24, 0x36 and 0x60: R (the
+    The digest input is R | P | root | 0x00 | 18 | the context | m at 0x00, 0x14, 0x28, 0x3c and 0x50: R (the
     first word of the signature), P and the root are words written in that order, each over the tail of the one
-    before, then the 42 bytes of the frame (two constant words, the second ending at 0x60), m0 at 0x60 and m1 at
-    0x80; 0x84 bytes are hashed, and P is then written back at 0. The input runs 36 bytes into the region of the
-    one-time key at 0x60 (with the tail of m1, to 0xa0), which is written only
-    afterwards: its P, its address and its first chain end cover 0x60 to 0xa8. The digest is read as sphincs.py's
+    before, then the 20 bytes of the frame (one constant word at 0x3c), m0 at 0x50 and m1 at
+    0x70; 0x78 bytes are hashed, and P is then written back at 0. The input runs 24 bytes into the region of the
+    one-time key at 0x60 (with the tail of m1, to 0x90), which is written only
+    afterwards: its P, its address and its first chain end cover 0x60 to 0xaa. The digest is read as sphincs.py's
     `digest` reads it: FORS index c is its bits 10c to 10c + 9 (bit 0 the most significant), the bottom tree the low
-    23 bits of its bytes 20 to 22, the leaf of that tree the low 5 bits of its byte 23.
+    25 bits of its bytes 22 to 25, the leaf of that tree the low 5 bits of its byte 26.
 
-    Two regions: the scratch space above, up to 0x60 (after the digest, the last byte written is at 0x59, the tail
+    Two regions: the scratch space above, up to 0x60 (after the digest, the last byte written is at 0x5d, the tail
     of a value on the right of a node), and from LEAF on, one buffer: the input of the FORS key (P | ADRS | the
     roots, at ROOTS, which is LEAF), written and hashed first, then the input of each one-time key (P | ADRS | the
-    chain ends). In both the address is written as it is above, a word 8 bytes into the region, after the
-    region's P. Roots and chain ends are stored as words at steps of 18 bytes, each over the tail of the one before.
+    chain ends). In both the address is written as it is above, a word 10 bytes into the region, after the
+    region's P. Roots and chain ends are stored as words at steps of 20 bytes, each over the tail of the one before.
     The FORS key's input is hashed before any one-time key is written. A one-time key writes every byte it hashes
-    (the 18 bytes of P, its address and its 36 chain ends, to 0x310) except bytes 0 to 7 of P, which the write of P
+    (the 20 bytes of P, its address and its 40 chain ends, to 0x3aa) except bytes 0 to 9 of P, which the write of P
     before the FORS key left there, so no byte of the FORS key's roots, or of an earlier one-time key's ends, is
-    hashed. A word stores 32 bytes but a hash reads 18 of each: the bytes a word stores past its 18 are past the
+    hashed. A word stores 32 bytes but a hash reads 20 of each: the bytes a word stores past its 20 are past the
     hashed length or are overwritten by the next write before any hash reads them.
 
     The chain's byte of the address is set, and the function `chain(d, v)` runs the steps from the chain's digit on
@@ -206,14 +206,14 @@ def verifier_source():
     tests a chain on average, and one copy of the steps instead of one per chain). The value stays on the stack: a
     step writes its position's byte, then the value at the payload, then hashes; the last step returns its hash.
 
-    The digits of a WOTS+C code are the first 144 bits of its encoding hash (Keccak-256, before any truncation),
+    The digits of a WOTS+C code are the first 160 bits of its encoding hash (Keccak-256, before any truncation),
     most significant digit first; their sum is taken in lanes over the whole code (`digit_sum4`), which the test
     checks against a plain sum. `wots` returns the leaf, and returns false from the call when the sum is not T,
-    before any chain: the chains of a code of sum s run 540 - s steps, more than a codeword's 200 when s < T, so
+    before any chain: the chains of a code of sum s run 600 - s steps, more than a codeword's 225 when s < T, so
     running them first would make a rejected call dearer than any accepted one.
 
-    The 14 low bytes of the words P and root must be zero: those of the root because the root computed, masked to
-    its 18 bytes, is compared with the whole word; those of P by one `shl` in the result. The 28 low bytes of m1
+    The 12 low bytes of the words P and root must be zero: those of the root because the root computed, masked to
+    its 20 bytes, is compared with the whole word; those of P by one `shl` in the result. The 24 low bytes of m1
     must be zero too, by one `shl` in the result. (None enters a hash: the root's are written over by the frame,
     P's by the root, m1's lie past the hashed length, P at 0 is followed by an address, and `tail` keeps none.)"""
     AD, PL = N, N + 22                          # where the address and the payload start
@@ -294,13 +294,13 @@ pragma solidity 0.8.39;
 
 /// Verifies a {sphincs.SIG}-byte signature. `P` and `root` are the halves of the public key, {N} bytes each, at the start of
 /// their words: the {32 - N} bytes after them must be zero, or the signature is rejected.
-/// The message m is 36 bytes: `m0` its bytes 0 to 31, `m1` its bytes 32 to 35 at the start of their word, whose
-/// 28 low bytes must be zero, or the signature is rejected.
+/// The message m is {sphincs.MSG_LEN} bytes: `m0` its bytes 0 to 31, `m1` its bytes 32 to {sphincs.MSG_LEN - 1} at the start of their word, whose
+/// {64 - sphincs.MSG_LEN} low bytes must be zero, or the signature is rejected.
 contract LeanSphincs {{
     function verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes calldata sig) external pure returns (bool) {{
         assembly {{
             // Memory: P at 0x00, the address at {AD:#x}, the payload from {PL:#x} (see evm/gen.py). An address is the 22 low
-            // bytes of a word written at {AW:#04x}, whose 10 high bytes are the bytes 8 to 17 of P. The block uses memory
+            // bytes of a word written at {AW:#04x}, whose 10 high bytes are the bytes {AW} to {N - 1} of P. The block uses memory
             // from 0 without allocating, free-memory pointer included, and always ends in `return`: not to be inlined.
             // {LEAF:#x}: the input of the FORS key, then of each one-time leaf (the same buffer).
 
@@ -337,26 +337,25 @@ contract LeanSphincs {{
 {paths}
             if iszero(eq(sig.length, {sphincs.SIG})) {fail}
             let p := sig.offset
-            // the digest: keccak256(R | P | root | 0x00 | {len(sphincs.CONTEXT)} | context | m), m the 36 bytes of m0 and m1's first 4
+            // the digest: keccak256(R | P | root | 0x00 | {len(sphincs.CONTEXT)} | context | m), m the {sphincs.MSG_LEN} bytes of m0 and m1's first {sphincs.MSG_LEN - 32}
             mstore(0x00, calldataload(p))
             mstore({N:#x}, P)
             mstore({2 * N:#x}, root)
-            mstore({3 * N:#x}, {int.from_bytes(sphincs.FRAME[:32], "big"):#x})
-            mstore({3 * N + len(sphincs.FRAME) - 32:#x}, {int.from_bytes(sphincs.FRAME[-32:], "big"):#x})
+            mstore({3 * N:#x}, {int.from_bytes(sphincs.FRAME.ljust(32, bytes(1)), "big"):#x})
             mstore({3 * N + len(sphincs.FRAME):#x}, m0)
             mstore({3 * N + len(sphincs.FRAME) + 32:#x}, m1)
-            let d0 := keccak256(0, {3 * N + len(sphincs.FRAME) + 36:#x})
+            let d0 := keccak256(0, {3 * N + len(sphincs.FRAME) + sphincs.MSG_LEN:#x})
             mstore(0x00, P)
             let tree := and(shr({256 - 8 * (md + tb)}, d0), {(1 << tree_bits) - 1:#x})
             let leaf := and(shr({256 - 8 * (md + tb + lb)}, d0), {(1 << leaf_bits) - 1:#x})
-            let tail := shl(176, shr(112, P))            // the bytes 8 to 17 of P, above every address
+            let tail := shl(176, shr({256 - 8 * N}, P))            // the bytes {AW} to {N - 1} of P, above every address
             let lay := or(tail, shl(104, tree))          // layer 0, the bottom tree
             // FORS, at the address of the bottom one-time key
             mstore({LEAF:#x}, P)
             mstore({ROOTS + AW:#x}, or(lay, or({sphincs.FORS_ROOTS << 96:#x}, shl(64, leaf))))
             let base := or(lay, or({sphincs.FORS_TREE << 96:#x}, shl(64, leaf)))
 {trees}            let h := keccak256({ROOTS:#x}, {PL + N * K})
-{layer_code}            mstore(0, and(eq(and(h, {((1 << 8 * N) - 1) << (256 - 8 * N):#x}), root), iszero(or(shl({8 * N}, P), shl(32, m1)))))
+{layer_code}            mstore(0, and(eq(and(h, {((1 << 8 * N) - 1) << (256 - 8 * N):#x}), root), iszero(or(shl({8 * N}, P), shl({8 * (sphincs.MSG_LEN - 32)}, m1)))))
             return(0, 32)
         }}
     }}
@@ -379,7 +378,7 @@ RUN = """    function run(bytes memory cd) internal view returns (bool ok, uint2
 
 def test_source(vectors, rejected):
     """The test of the verifier. `vectors` (accepted) and `rejected`: (label, pk, m, signature), pk being P || root
-    and m 36 bytes."""
+    and m 40 bytes."""
     at_sig = scheme.CALLDATA_HEAD               # 196: the selector, P, the root, m0, m1, the offset and the length
     pad = -sphincs.SIG % 32                     # the zero bytes after the signature, to a whole word
     assert pad > 0
@@ -458,16 +457,16 @@ contract LeanSphincsTest {{
         // the calldata: selector, P at 4, root at 36, m0 at 68, m1 at 100, offset at 132, length at 164, the
         // signature at 196
         // every bit of P, of the root, of m0 and of m1: for P and the root, of their {N} bytes and of the {32 - N} that
-        // must be zero; for m1, of its 4 bytes and of the 28 that must be zero
+        // must be zero; for m1, of its {sphincs.MSG_LEN - 32} bytes and of the {64 - sphincs.MSG_LEN} that must be zero
         for (uint256 i = 0; i < 1024; i++) flipped(cd, 4 + i / 8, i % 8);
-        // the {32 - N} low bytes of P, of the root, the 28 low bytes of m1, of every nonempty subset of the three:
+        // the {32 - N} low bytes of P, of the root, the {64 - sphincs.MSG_LEN} low bytes of m1, of every nonempty subset of the three:
         // anything but zero is rejected
         for (uint256 which = 1; which < 8; which++) {{
             bytes32 low = bytes32(uint256(type(uint{8 * (32 - N)}).max));
-            bytes32 lowM = bytes32(uint256(type(uint224).max));
+            bytes32 lowM = bytes32(uint256(type(uint{8 * (64 - sphincs.MSG_LEN)}).max));
             refused(abi.encodeCall(v.verify, (which & 1 != 0 ? P | low : P, which & 2 != 0 ? root | low : root, m0,
                 which & 4 != 0 ? m1 | lowM : m1, sig)), "a key or message with low bytes set is accepted");
-            for (uint256 i = 4; i < 32; i++) {{
+            for (uint256 i = {sphincs.MSG_LEN - 32}; i < 32; i++) {{
                 if (which & 4 == 0 && i < {N}) continue;     // no low byte of the key at i: nothing is set
                 lowM = bytes32(uint256(0x5a) << (8 * (31 - i)));
                 low = i < {N} ? bytes32(0) : lowM;
@@ -560,8 +559,8 @@ contract LeanSphincsTest {{
 
 
 def message(tag, j):
-    """36 bytes of hashes: message `j` (bytes) of the series `tag`."""
-    return (H(tag + j) + H(tag + b", end" + j))[:36]
+    """40 bytes of hashes: message `j` (bytes) of the series `tag`."""
+    return (H(tag + j) + H(tag + b", end" + j))[:sphincs.MSG_LEN]
 
 
 def sign_vector(sk, m):
@@ -642,13 +641,15 @@ def sources():
         rejected.append(("python_root_bit%d" % bit, P + other, m, forged))
 
     # Accepted: single-leaf top-tree keys at fixed top-tree leaves >= 2^10 (standard keys only use leaves < 2^10,
-    # leaving bits 10-17 always 0). Together these exercise every bit 10-17 as both 0 and 1.
+    # leaving bits 10-19 always 0). Together these exercise every bit 10-19 as both 0 and 1.
     S_top = bytes([11]) * 32
-    o = sphincs.shake256(sphincs.TAG + bytes(6) + bytes([sphincs.AUTOMATED]) + sphincs.adrs(0, 0, sphincs.KEYS) + S_top, N + 32)
+    o = sphincs.shake256(sphincs.TAG + bytes(N - 12) + bytes([sphincs.AUTOMATED]) + sphincs.adrs(0, 0, sphincs.KEYS) + S_top, N + 32)
     P_top, prf_top = o[:N], o[N:]
     surrogates_top = sphincs.secrets(P_top, S_top, LAYERS[2], sphincs.adrs(2, 0, sphincs.SURROGATE))
     mod, mask = 2**(8 * N), (1 << LAYERS[2]) - 1
-    for target in (0x3ffff, 0x2a555, 0x15aaa, 0x20000):
+    md = (K * A + 7) // 8
+    tb = (sum(LAYERS[1:]) + 7) // 8
+    for target in (0xfffff, 0xaa555, 0x55aaa, 0x80000):
         m_top = message(b"top", target.to_bytes(4, "big"))
         root_top = sphincs.climb(sphincs.wots_pk(P_top, S_top, 2, 0, target), target, surrogates_top, sphincs.tree_node(P_top, 2, 0))
         pk_top = P_top + root_top
@@ -657,7 +658,7 @@ def sources():
         i = 0
         while True:
             R = ((R0 + i) % mod).to_bytes(N, "big")
-            if ((int.from_bytes(H(R + suffix)[20:23], "big") >> LAYERS[1]) & mask) == target:
+            if ((int.from_bytes(H(R + suffix)[md:md + tb], "big") >> LAYERS[1]) & mask) == target:
                 break
             i += 1
         index, indices = sphincs.digest(R, P_top, root_top, m_top)
@@ -837,7 +838,7 @@ INVALID_COUNTERS = 2**16    # the counters searched for the least digit sum
 def invalid_calls(seed):
     """For each layer, the call of a valid signature whose one-time signature on that layer is given, in place of
     its counter, the one of the first INVALID_COUNTERS whose digits sum least: the layers below pass, and that
-    layer's sum, below T, leaves its chains 540 - sum steps (a codeword's run 200). The verifier rejects each."""
+    layer's sum, below T, leaves its chains 600 - sum steps (a codeword's run 225). The verifier rejects each."""
     pk, sk = sphincs.keygen(seed, sphincs.STANDARD)
     P, root = pk[:N], pk[N:]
     m = message(b"invalid", bytes(1))

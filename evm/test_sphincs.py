@@ -20,7 +20,8 @@ class SigningBoundaryTests(unittest.TestCase):
                 self.assertIsNone(sphincs.sign(None, bytes(size)))
 
     def test_wots_counter_first_last_and_exhaustion(self):
-        good = [15] * 22 + [10] + [0] * 13
+        q, r = divmod(sphincs.T, sphincs.W - 1)
+        good = [sphincs.W - 1] * q + ([r] if r else []) + [0] * (sphincs.V - q - bool(r))
         bad = [0] * sphincs.V
         cases = (([good], 0), ([bad, bad, good], 2), ([bad, bad, bad], None))
         for digits, expected in cases:

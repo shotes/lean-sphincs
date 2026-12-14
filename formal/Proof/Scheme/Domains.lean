@@ -156,14 +156,14 @@ theorem keygenHashInput_length' (parameter : PublicParameter) (domain : KeygenDo
   simp only [keygenHashInput, List.length_append, fieldBytes_length, bytesLE_length]
 
 theorem randomizerHashInput_length (prf : HashOutput) (parameter : PublicParameter) (message : Message) :
-    (randomizerHashInput prf parameter message).length = hashBytes + 110 := by
+    (randomizerHashInput prf parameter message).length = hashBytes + 92 := by
   simp only [randomizerHashInput, framedMessage, messageContext, seedTag, List.length_append, bytesLE_length,
     List.length_cons, List.length_nil]
   omega
 
 theorem messageDigestInput_length' (parameter : PublicParameter) (root : Digest) (message : Message)
     (randomness : Randomness) :
-    (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 78 := by
+    (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 60 := by
   simp only [messageDigestInput, framedMessage, messageContext, seedTag, List.length_append, bytesLE_length,
     bytesBE_length, List.length_cons, List.length_nil]
   omega
@@ -205,10 +205,10 @@ theorem digestCalls_eq_one : digestCalls = 1 := by
 theorem digestCall_eq_first (call : DigestCall) : call = firstCall :=
   Fin.ext (by have := call.isLt; have := digestCalls_eq_one; simp only [firstCall]; omega)
 
-/-- The digest's input (`3 n + 78` bytes) is no tweakable input whose payload is not `2 n + 56` bytes. -/
+/-- The digest's input (`3 n + 60` bytes) is no tweakable input whose payload is not `2 n + 38` bytes. -/
 theorem messageDigestInput_ne_tweakable (parameter parameter' : PublicParameter) (root : Digest)
     (message : Message) (randomness : Randomness) (domain : HashDomain)
-    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 56) :
+    (payload : HashInput) (hlen : payload.length ≠ 2 * hashBytes + 38) :
     messageDigestInput parameter root message randomness ≠
       tweakableHashInput parameter' domain payload := by
   intro h
@@ -216,7 +216,7 @@ theorem messageDigestInput_ne_tweakable (parameter parameter' : PublicParameter)
   rw [messageDigestInput_length', tweakableHashInput_length'] at this
   omega
 
-theorem hashBytes_mul_ne (count : Nat) : hashBytes * count ≠ 2 * hashBytes + 56 := by
+theorem hashBytes_mul_ne (count : Nat) : hashBytes * count ≠ 2 * hashBytes + 38 := by
   rw [hashBytes_eq]
   omega
 

@@ -16,7 +16,7 @@ that mode.
 
 ## Motivation
 
-This notion shows that in a future in which we are not happy with 143 bits of security anymore,
+This notion shows that in a future in which we are not happy with 159 bits of security anymore,
 a proof-of-seed using a sufficiently secure non-interactive argument of knowledge would
 yield a higher security level. Concretely, the future proof-of-seed would prove an NP relation with
 `pk` as the statement and any valid `seed` that rederives `pk` as the witness. By knowledge
@@ -72,23 +72,25 @@ noncomputable def seedRecoveryGame [DecidableEq PublicKey]
     counts + QueryCounts.single .keygen keygenCalls + QueryCounts.single .verifier verifyCalls)
 
 /-- The probability that the adversary wins the seed-recovery game with work at most `q` in the
-counting mode `mode`, over the seed, the adversary's coins and the random permutation. -/
+counting mode `countingMode`, over the seed, the adversary's coins and the random permutation. -/
 noncomputable def seedRecoveryAdvantage [DecidableEq PublicKey]
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
-    (mode : Finset QueryKind) (q : ℕ) (adversary : SeedAdversary Seed PublicKey Message Signature) :
-    ℝ≥0∞ :=
+    (countingMode : Finset QueryKind) (q : ℕ)
+    (adversary : SeedAdversary Seed PublicKey Message Signature) : ℝ≥0∞ :=
   Pr{let result ← runWithRandomPermutation (seedRecoveryGame scheme adversary)}[
-    result.1 = true ∧ result.2.work mode ≤ q]
+    result.1 = true ∧ result.2.work countingMode ≤ q]
 
 /-- `securityBits` bits of seed-recovery resistance under chosen-message attacks in the counting
-mode `mode`, with no limit on signing requests: for every adversary and every `q ≥ 1`, the
-probability that the adversary recovers a seed re-deriving `pk` with work at most `q` in `mode` is
-at most `q · 2^-securityBits`. Work of a kind outside `mode` is not charged to `q`. -/
+mode `countingMode`, with no limit on signing requests: for every adversary and every `q ≥ 1`, the
+probability that the adversary recovers a seed re-deriving `pk` with work at most `q` in
+`countingMode` is at most `q · 2^-securityBits`. Work of a kind outside `countingMode` is not
+charged to `q`. -/
 def SeedRecoveryResistant [DecidableEq PublicKey]
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
-    (mode : Finset QueryKind) (securityBits : ℕ) : Prop :=
+    (countingMode : Finset QueryKind) (securityBits : ℕ) : Prop :=
   ∀ q : ℕ, 1 ≤ q → ∀ adversary : SeedAdversary Seed PublicKey Message Signature,
-    seedRecoveryAdvantage scheme mode q adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
+    seedRecoveryAdvantage scheme countingMode q adversary ≤
+      (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
 end leanSphincs.Model
 

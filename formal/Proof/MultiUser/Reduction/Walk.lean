@@ -12,7 +12,7 @@ A signature tries the randomizers `R0, R0 + 1, R0 + 2, …` (`signDigestLoop`, a
 start `R0` is uniform.
 
 * The candidates of the walk are different: `R + k ≠ R + k'` for `k ≠ k'` below `2 ^ digestBits`
-  (`walk_ne`), in particular for the `2 ^ 32 < 2 ^ 144` attempts of the signer.
+  (`walk_ne`), in particular for the `2 ^ 32 < 2 ^ 160` attempts of the signer.
 * `walkLoss q κ n R` bounds what the walk of `n` candidates from `R` loses when candidates are
   touched points (`κ` says what it meets at each candidate): 1 where the walk ends at a touched
   point, and the loss of the rest of the walk when the candidate does not land. A touched point
@@ -169,32 +169,32 @@ theorem average_walkLoss_le {P : ℝ≥0∞} (hP0 : P ≠ 0) (hP1 : P ≤ 1) (κ
       _ = average (fun R : Randomness => (κ R).weight P) / P := by
           rw [← add_mul, add_tsub_cancel_of_le hP1, one_mul]
 
-/-- The weight of a candidate, among the `2 ^ 144` starts and by the probability to land, is at
+/-- The weight of a candidate, among the `2 ^ 160` starts and by the probability to land, is at
 most what its point costs. -/
 theorem weight_le_pullWeight (m : Meet) :
-    m.weight landProb * (2 ^ 144 : ℝ≥0∞)⁻¹ * landProb⁻¹ ≤ pullWeight m := by
+    m.weight landProb * (2 ^ 160 : ℝ≥0∞)⁻¹ * landProb⁻¹ ≤ pullWeight m := by
   have hP0 := landProb_ne_zero
   have hPt := landProb_ne_top
-  have hpass : landProb * (2 ^ 144 : ℝ≥0∞)⁻¹ * landProb⁻¹ = 1 / 2 ^ 144 := by
+  have hpass : landProb * (2 ^ 160 : ℝ≥0∞)⁻¹ * landProb⁻¹ = 1 / 2 ^ 160 := by
     rw [mul_right_comm, ENNReal.mul_inv_cancel hP0 hPt, one_mul, one_div]
   cases m with
   | stop =>
     refine le_of_eq ?_
-    change 1 * (2 ^ 144 : ℝ≥0∞)⁻¹ * landProb⁻¹ = pullRate
+    change 1 * (2 ^ 160 : ℝ≥0∞)⁻¹ * landProb⁻¹ = pullRate
     unfold pullRate
     rw [div_eq_mul_inv, div_eq_mul_inv]
   | pass => exact le_of_eq hpass
   | ajar =>
     refine (le_of_eq hpass).trans ?_
-    change (1 : ℝ≥0∞) / 2 ^ 144 ≤ 2 / 2 ^ 144
+    change (1 : ℝ≥0∞) / 2 ^ 160 ≤ 2 / 2 ^ 160
     exact ENNReal.div_le_div_right (by norm_num) _
   | free =>
-    change 0 * (2 ^ 144 : ℝ≥0∞)⁻¹ * landProb⁻¹ ≤ _
+    change 0 * (2 ^ 160 : ℝ≥0∞)⁻¹ * landProb⁻¹ ≤ _
     rw [zero_mul, zero_mul]
     exact bot_le
 
-/-- There are `2 ^ 144` randomizers. -/
-theorem card_randomness : Fintype.card Randomness = 2 ^ 144 := by
+/-- There are `2 ^ 160` randomizers. -/
+theorem card_randomness : Fintype.card Randomness = 2 ^ 160 := by
   rw [Fintype.card_bitVec, digestBits_eq]
 
 /-- **The loss of a walk, on average over its start, is at most the cost of the points of its

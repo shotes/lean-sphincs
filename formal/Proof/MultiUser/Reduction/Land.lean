@@ -13,8 +13,8 @@ below `2 ^ subtreeHeight`.
 * A uniform index lands with probability `landProb = 2 ^ subtreeHeight / 2 ^ totalHeight`, and it
   is then uniform over the kept instances (`average_landed`); a uniform answer to a digest call
   lands with probability `landProb` (`average_landed_first`, `average_landed_first_rng`).
-* `pullRate = 2^-144 / landProb` is what a point whose index lands can cost a signature of its
-  request: the probability that the walk of the 144-bit randomizers meets it.
+* `pullRate = 2^-160 / landProb` is what a point whose index lands can cost a signature of its
+  request: the probability that the walk of the 160-bit randomizers meets it.
 * `pullWeight` is what a point can cost a signature of its request, by what the walk meets there.
 -/
 
@@ -31,16 +31,16 @@ noncomputable def landProb : ℝ≥0∞ := 2 ^ subtreeHeight / 2 ^ totalHeight
 
 /-- What a point whose index lands can cost a signature of its request: the probability that the
 walk of the randomizers meets it. -/
-noncomputable def pullRate : ℝ≥0∞ := 1 / 2 ^ 144 / landProb
+noncomputable def pullRate : ℝ≥0∞ := 1 / 2 ^ 160 / landProb
 
 /-- What a point can cost a signature of its request: a point where the walk ends is met by one
 of the `1 / landProb` candidates that the walk tries on the average (`pullRate`); a point that the
-walk passes costs one candidate (`2^-144`); `ajar` costs two; a point that nothing touched costs
+walk passes costs one candidate (`2^-160`); `ajar` costs two; a point that nothing touched costs
 nothing. -/
 noncomputable def pullWeight : Meet → ℝ≥0∞
   | .stop => pullRate
-  | .pass => 1 / 2 ^ 144
-  | .ajar => 2 / 2 ^ 144
+  | .pass => 1 / 2 ^ 160
+  | .ajar => 2 / 2 ^ 160
   | .free => 0
 
 theorem landProb_ne_zero : (landProb : ℝ≥0∞) ≠ 0 := by
@@ -56,8 +56,8 @@ theorem landProb_le_one : (landProb : ℝ≥0∞) ≤ 1 := by
 theorem landProb_ne_top : (landProb : ℝ≥0∞) ≠ ⊤ :=
   ne_top_of_le_ne_top one_ne_top landProb_le_one
 
-/-- A point whose index lands is met with probability `2^-144` per candidate. -/
-theorem pullRate_mul_landProb : pullRate * landProb = 1 / 2 ^ 144 := by
+/-- A point whose index lands is met with probability `2^-160` per candidate. -/
+theorem pullRate_mul_landProb : pullRate * landProb = 1 / 2 ^ 160 := by
   unfold pullRate
   exact ENNReal.div_mul_cancel landProb_ne_zero landProb_ne_top
 

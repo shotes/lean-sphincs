@@ -458,23 +458,23 @@ theorem keygenFromSeed_id (seed : MasterSeed) :
 /-- The surrogates of the top layer, as the spec stores them. -/
 theorem surrogates_bridge (hH : HashesAgree H f T) (par : PublicParameter) (seed : MasterSeed)
     (b : ℕ) (hL : layerAddress topLayer = 2) (hb : keptHeight topLayer = b)
-    (hh : layerHeight topLayer = 18) (hsur : totalHeight - subtreeHeight = 18 - b) :
-    (if b < 18 then Gen.secrets H (bytesLE hashBytes par) (bytesLE 32 seed) (18 - b)
+    (hh : layerHeight topLayer = 20) (hsur : totalHeight - subtreeHeight = 20 - b) :
+    (if b < 20 then Gen.secrets H (bytesLE hashBytes par) (bytesLE 32 seed) (20 - b)
         (adrs 2 0 SURROGATE) else []) =
-      (List.range (18 - b)).map fun j ↦ bytesLE hashBytes
+      (List.range (20 - b)).map fun j ↦ bytesLE hashBytes
         (@Seeded.surrogates _ Id _ (idShake T) par seed topLayer (b + j)) := by
   have hadrs : adrs 2 0 SURROGATE = fieldBytes (keygenDomainFields .surrogates) := by
     rw [← hL]
     exact adrs_surrogates
   split
   · next hlt =>
-    have hcount : (18 - b) * hashBytes ≤ shakeBytes := by
+    have hcount : (20 - b) * hashBytes ≤ shakeBytes := by
       have := ShakeRead.bytes_le .surrogates
       rw [← hsur, Nat.mul_comm]
       exact this
     rw [hadrs, secrets_bridge hH par .surrogates seed _ hcount]
     refine List.map_congr_left fun j hj ↦ ?_
-    have hj' : j < 18 - b := List.mem_range.mp hj
+    have hj' : j < 20 - b := List.mem_range.mp hj
     congr 1
     show _ = (if keptHeight topLayer < layerHeight topLayer then
       (fun level ↦ secretOf (level - keptHeight topLayer)
@@ -484,42 +484,42 @@ theorem surrogates_bridge (hH : HashesAgree H f T) (par : PublicParameter) (seed
     show _ = secretOf (b + j - keptHeight topLayer) _
     rw [hb, Nat.add_sub_cancel_left, secretOf_shakePrefix_surrogates _ (by omega)]
   · next hge =>
-    rw [show 18 - b = 0 by omega]
+    rw [show 20 - b = 0 by omega]
     rfl
 
 omit [Params] in
 /-- Key generation of the spec, as a value. -/
 theorem keygen_id (S : Bytes) (b : ℕ) :
     Gen.keygen H S b =
-      (let o := H.shake256 (TAG ++ List.replicate 6 0 ++ be 1 b ++ adrs 0 0 KEYS ++ S) (N + 32)
+      (let o := H.shake256 (TAG ++ List.replicate 8 0 ++ be 1 b ++ adrs 0 0 KEYS ++ S) (N + 32)
        let P := o.take N
        let kept := Gen.merkle (Gen.treeNode H P 2 0) b
          ((List.range (2 ^ b)).map fun j ↦ Gen.wotsPk H P S 2 0 j)
-       let surrogates := if b < 18 then Gen.secrets H P S (18 - b) (adrs 2 0 SURROGATE) else []
+       let surrogates := if b < 20 then Gen.secrets H P S (20 - b) (adrs 2 0 SURROGATE) else []
        let root := surrogates.zipIdx.foldl (fun (root : Bytes) (x : Bytes × ℕ) ↦
          Gen.treeNode H P 2 0 (b + x.2 + 1) 0 (root ++ x.1)) ((kept.getD b []).getD 0 [])
        (P ++ root, ⟨S, P, o.drop N, root, b, kept, surrogates⟩)) := by
-  by_cases h : b < 18 <;>
+  by_cases h : b < 20 <;>
     simp only [Gen.keygen, id_bind, id_pure, mapM_id, foldlM_id, h, ↓reduceIte]
 
 /-- Key generation of the spec is key generation of the proofs, encoded, for parameters with the
-spec's top layer: three layers, height 18, the first `2^b` leaves kept. -/
+spec's top layer: three layers, height 20, the first `2^b` leaves kept. -/
 theorem keygen_value (hH : HashesAgree H f T) (seed : MasterSeed) (b : ℕ)
     (hL : layerAddress topLayer = 2) (hb : keptHeight topLayer = b)
-    (hh : layerHeight topLayer = 18) (hsur : totalHeight - subtreeHeight = 18 - b)
-    (htag : TAG ++ List.replicate 6 0 ++ be 1 b = bytesLE hashBytes keyTag) :
+    (hh : layerHeight topLayer = 20) (hsur : totalHeight - subtreeHeight = 20 - b)
+    (htag : TAG ++ List.replicate 8 0 ++ be 1 b = bytesLE hashBytes keyTag) :
     Gen.keygen H (encSeed seed) b =
       (encPublicKey (@Seeded.keygenFromSeed _ Id _ (idHash f) (idShake T) seed).1,
         encSecretKey b (@Seeded.keygenFromSeed _ Id _ (idHash f) (idShake T) seed).2) := by
   have hN : N = hashBytes := hashBytes_eq.symm
   have hkeys : hashBytes + 32 ≤ shakeBytes := ShakeRead.bytes_le .keys
-  have hb18 : b ≤ 18 := by
+  have hb20 : b ≤ 20 := by
     have := Completeness.keptHeight_le topLayer
     omega
   have hbmax : b ≤ maxLayerHeight := by
     have := layerHeight_le topLayer
     omega
-  have ho : H.shake256 (TAG ++ List.replicate 6 0 ++ be 1 b ++ adrs 0 0 KEYS ++ bytesLE 32 seed)
+  have ho : H.shake256 (TAG ++ List.replicate 8 0 ++ be 1 b ++ adrs 0 0 KEYS ++ bytesLE 32 seed)
       (N + 32) =
       (bytesLE shakeBytes (T (keygenHashInput keyTag .keys seed))).take (hashBytes + 32) := by
     rw [htag, adrs_keys, hN]
@@ -545,7 +545,7 @@ theorem keygen_value (hH : HashesAgree H f T) (seed : MasterSeed) (b : ℕ)
   have hsp := spine_bridge hH par topLayer Concrete.rootTree
     (@Seeded.surrogates _ Id _ (idShake T) par seed topLayer)
     (@Seeded.treeNode _ Id _ (idHash f) (idShake T) par topLayer Concrete.rootTree seed b 0)
-    (18 - b)
+    (20 - b)
   rw [hL, show (Concrete.rootTree : TreeIndex).val = 0 from rfl] at hm hsp
   rw [hb] at hsp
   have hkept : ((List.range (b + 1)).map fun z ↦ (List.range (2 ^ (b - z))).map fun i ↦

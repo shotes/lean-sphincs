@@ -8,7 +8,7 @@ public import Proof.LazyRun.Presample
 
 /-! The parts of the linear potential on the interpreted comparison for small budgets, and how one step changes them.
 Guesses and first-order hits pay one unit per query; the WOTS second-order events are paid by an armed rate, a
-contact count and credits; a FORS contact without guess record by its contact weight (`D = digestBits`, 144). -/
+contact count and credits; a FORS contact without guess record by its contact weight (`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

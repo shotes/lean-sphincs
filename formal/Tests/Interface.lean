@@ -31,8 +31,7 @@ example (ε : ℕ → ℝ≥0∞)
   rpm_bound digestBytesEquivBitVec R S ε hrom main Q hQ
 
 /-- A random-oracle bound at the adversary's own count, at 159 bits (an instance of the general
-theorem; the keys of `Statements/` are at 143 bits), with the cap `k = 159`
-(`2 · 159 + 2 + 159 ≤ 509`). -/
+theorem), with the cap `k = 159` (`2 · 159 + 2 + 159 ≤ 509`). -/
 example {slack maxRequests Kg s V : ℕ} (hrom : RomBoundAdv R.cut S 159 slack maxRequests)
     (hK : ∀ seed, QueryCostAtMost
       ((S.overPermutation digestBytesEquivBitVec R.len R.rd).generateKeys seed)

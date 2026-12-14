@@ -16,12 +16,10 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 ### Security and correctness
 
 - `unforgeabilityStandardUsers` and `unforgeabilityAutomatedUsers` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random
-  permutation model, at 143 bits, for one user. See [`SECURITYMODEL.md`](SECURITYMODEL.md) for nuances on the bit-security notion.
-- `multiUserUnforgeabilityStandardUsers` and `multiUserUnforgeabilityAutomatedUsers` (`Statements/Security.lean`):
-  strong unforgeability for up to `2^k` users, at `143 − k` bits (see [`SECURITYMODEL.md`](SECURITYMODEL.md)).
+  permutation model, at 159 bits, for one user. See [`SECURITYMODEL.md`](SECURITYMODEL.md) for nuances on the bit-security notion.
 - `multiUserUnforgeabilityStandardSignMode` and `multiUserUnforgeabilityAutomatedSignMode` (`Statements/Security.lean`):
-  strong unforgeability for up to `2^10`, `2^20`, `2^30` and `2^40` users, at 126 to 139 bits by a tight proof (see
-  [`SECURITYMODEL.md`](SECURITYMODEL.md)).
+  strong unforgeability for the multi-user setting: for up to `2^10`, `2^20`, `2^30` and `2^40` users (see
+  [`SECURITYMODEL.md`](SECURITYMODEL.md) for more details).
 - `correctness` (`Statements/Correctness.lean`): for a seed and a message, the signer returns a valid signature, except
   with negligible probability.
 
@@ -54,9 +52,9 @@ The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanSphi
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
 are stated with are the ones written there) and the known answers of `Tests/`.
 
-`python3 scripts/certificates.py regen` regenerates every certificate file in `Proof/Certificates/H28/`
-(`B28` at 32,610,000 signatures, `B20` at 340,000 signatures including its tail heavy cover) and
-`Proof/LifetimesH28.lean`, byte for byte, overwriting only the files it writes (requires Python 3.12 or later
+`python3 scripts/certificates.py regen` regenerates every certificate file in `Proof/Certificates/H30/`
+(`B30` at 33,981,680 signatures, `B20` at 130,687 signatures including its tail heavy cover) and
+`Proof/LifetimesH30.lean`, byte for byte, overwriting only the files it writes (requires Python 3.12 or later
 and `numpy`; accepts `[ROOT]` and `--jobs N`).
 
 Parts of the Keccak and permutation models are adapted from leanVM's `formal/`.

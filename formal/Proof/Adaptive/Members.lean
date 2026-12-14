@@ -113,11 +113,11 @@ theorem allIn_sign (sk : Seeded.SecretKey) (m : Message) :
 /-! ### Lengths -/
 
 theorem randomizerHashInput_length' (prf : HashOutput) (P : PublicParameter) (m : Message) :
-    (randomizerHashInput prf P m).length = 128 :=
+    (randomizerHashInput prf P m).length = 112 :=
   length_of_mem_randomizerClass ⟨prf, P, m, rfl⟩
 
 theorem messageDigestInput_length (P : PublicParameter) (root : Digest) (m : Message)
-    (R : Randomness) : (messageDigestInput P root m R).length = 132 :=
+    (R : Randomness) : (messageDigestInput P root m R).length = 120 :=
   length_of_mem_digestClass ⟨P, root, m, R, rfl⟩
 
 theorem randomizerHashInput_ne_messageDigestInput (prf : HashOutput) (P P' : PublicParameter)

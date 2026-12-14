@@ -7,7 +7,7 @@ public import Proof.LazyRun.ExposedUniform
 
 /-! The contact potential through a signing call. The signer queries no FORS leaf input, so it records no FORS
 leaf query and keeps every FORS leaf answer. A contact whose leaf the call opens is paid by the drop of the
-reveal rate, and a latent contact exposed by the call is decided with chance `2^-D` (`D = digestBits`, 144). -/
+reveal rate, and a latent contact exposed by the call is decided with chance `2^-D` (`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

@@ -10,8 +10,8 @@ set_option backward.isDefEq.respectTransparency false
 
 /-! Keccak-f permutations of the verifier's hash inputs. A call of Keccak-256 on `L` bytes costs
 `L / 136 + 1` permutations (`callCost`). A tweakable input `P ‖ ADRS ‖ payload` has `n + 22 + payload`
-bytes: 58 for a chain step and a FORS leaf, 62 for an encoding, 76 for a node, 328 for the FORS key,
-688 for a one-time leaf. The digest's input has `3 n + 78 = 132` bytes. -/
+bytes: 62 for a chain step and a FORS leaf, 66 for an encoding, 82 for a node, 382 for the FORS key,
+842 for a one-time leaf. The digest's input has `3 n + 60 = 120` bytes. -/
 
 open OracleComp OracleSpec Finset
 
@@ -26,8 +26,8 @@ the padding takes at least one byte. -/
 def callCost (n : Nat) : Nat := n / 136 + 1
 
 /-- Keccak-f permutations of a SHAKE256 call on an `n`-byte input read to `read`: those of the
-input, and one more per further block of 136 bytes read. On the scheme's inputs of 72 bytes: 1 for
-the key derivation, 5 for a WOTS+C key, 136 for a FORS tree, 2 for the surrogates of the standard users. -/
+input, and one more per further block of 136 bytes read. On the scheme's inputs of 74 bytes: 1 for
+the key derivation, 6 for a WOTS+C key, 151 for a FORS tree, 2 for the surrogates of the standard users. -/
 def shakeCallCost (n : Nat) (read : ShakeRead) : Nat := callCost n + (read.blocks - 1)
 
 /-- The hash inputs of the run under an answer function. -/
@@ -189,7 +189,7 @@ end Tree
 
 theorem messageDigestInput_length (parameter : PublicParameter) (root : Digest) (message : Message)
     (randomness : Randomness) :
-    (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 78 := by
+    (messageDigestInput parameter root message randomness).length = 3 * hashBytes + 60 := by
   simp only [messageDigestInput, framedMessage, messageContext, seedTag, List.length_append, bytesLE_length,
     bytesBE_length, List.length_cons, List.length_nil]
   omega
@@ -197,7 +197,7 @@ theorem messageDigestInput_length (parameter : PublicParameter) (root : Digest) 
 @[simp] theorem compressions_messageDigest (f : QueryImpl HashSpec Id)
     (parameter : PublicParameter) (root : Digest) (message : Message) (randomness : Randomness) :
     compressions f (messageDigest parameter root message randomness) =
-      digestCalls * callCost (3 * hashBytes + 78) := by
+      digestCalls * callCost (3 * hashBytes + 60) := by
   simp only [messageDigest, compressions_bind, compressions_sequenceFin, messageDigestCall,
     compressions_oracleHash, messageDigestInput_length, compressions_pure, Nat.add_zero,
     Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
@@ -215,7 +215,7 @@ theorem encode_valid (f : QueryImpl HashSpec Id) (parameter : PublicParameter)
     exact hvalid
   next => simp at hword
 
-/-- After an admissible encoding: the encoding, the `v (w - 1) - T = 200` chain steps, the leaf. -/
+/-- After an admissible encoding: the encoding, the `v (w - 1) - T = 225` chain steps, the leaf. -/
 def otsCost : Nat :=
   callCost (hashBytes + 22 + (hashBytes + 4)) + Completeness.verifierChainSteps * stepCost + callCost (hashBytes + 22 + hashBytes * numChains)
 
@@ -306,9 +306,9 @@ theorem compressions_verifyLayers (f : QueryImpl HashSpec Id) (parameter : Publi
 
 /-- The cost of an accepted verification, in Keccak-f permutations: the digest call, FORS (per tree
 the leaf and `a` nodes, then `T_k` over the `k` roots), at every layer the encoding, the
-`v (w - 1) - T` chain steps and the one-time leaf, and one node per level of the hypertree: 829. -/
+`v (w - 1) - T` chain steps and the one-time leaf, and one node per level of the hypertree: 920. -/
 def verifyCost : Nat :=
-  digestCalls * callCost (3 * hashBytes + 78) + forsTrees * treeCost + callCost (hashBytes + 22 + hashBytes * forsTrees) +
+  digestCalls * callCost (3 * hashBytes + 60) + forsTrees * treeCost + callCost (hashBytes + 22 + hashBytes * forsTrees) +
     numLayers * callCost (hashBytes + 22 + (hashBytes + 4)) +
     numLayers * (Completeness.verifierChainSteps * stepCost + callCost (hashBytes + 22 + hashBytes * numChains)) +
     totalHeight * nodeCost
@@ -335,7 +335,7 @@ def verifyCompressions (f : QueryImpl HashSpec Id) (pk : PublicKey) (message : M
 theorem verify_compressions_split (f : QueryImpl HashSpec Id) (pk : PublicKey)
     (message : Message) (signature : Signature) :
     verifyCompressions f pk message signature =
-      digestCalls * callCost (3 * hashBytes + 78) + (forsTrees * treeCost + callCost (hashBytes + 22 + hashBytes * forsTrees)) +
+      digestCalls * callCost (3 * hashBytes + 60) + (forsTrees * treeCost + callCost (hashBytes + 22 + hashBytes * forsTrees)) +
         compressions f (verifyLayers pk.parameter
           (digestIndex (evalWithAnswerFn f (messageDigest pk.parameter pk.root message
             signature.randomness : OracleComp HashSpec MessageDigest))) signature numLayers

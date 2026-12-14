@@ -3,18 +3,18 @@ formal/Scheme/Spec.lean, which this file follows definition by definition. As in
 message that is not MSG_LEN bytes, or when one of its four searches reaches ATTEMPTS attempts. The caller must check
 for None. `python3 evm/sphincs.py` signs and verifies one message, in a few minutes."""
 
-N = 18                    # bytes of a hash value
-LAYERS = (5, 5, 18)       # tree heights, bottom layer first: 28 in all
-K, A = 16, 10             # FORS: K trees of height A
-V, W, T = 36, 16, 340     # WOTS+C: V chains of W positions, digits of sum T
-MSG_LEN = 36              # bytes of a message
+N = 20                    # bytes of a hash value
+LAYERS = (5, 5, 20)       # tree heights, bottom layer first: 30 in all
+K, A = 17, 10             # FORS: K trees of height A
+V, W, T = 40, 16, 375     # WOTS+C: V chains of W positions, digits of sum T
+MSG_LEN = 40              # bytes of a message
 SEED_LEN = 32             # bytes of a key-generation seed
 ATTEMPTS = 2**32          # attempts per randomizer or WOTS+C search
-STANDARD, AUTOMATED = 10, 18    # the two pruning profiles: the signer keeps the first 2^10 leaves of the top tree, or all 2^18
+STANDARD, AUTOMATED = 10, 20    # the two pruning profiles: the signer keeps the first 2^10 leaves of the top tree, or all 2^20
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
-CONTEXT = b"leanSPHINCS:n18:h5.5.18:k16a10w16v36T340"    # 40 bytes: the parameter set
-FRAME = b"\x00\x28" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
+CONTEXT = b"leanSPHINCS:160-v1"    # 18 bytes: the parameter set
+FRAME = b"\x00\x12" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0 to 6 are FIPS 205's.
 CHAIN, WOTS_PK, TREE, FORS_TREE, FORS_ROOTS, WOTS_PRF, FORS_PRF, ENCODING, SURROGATE, KEYS = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
@@ -194,9 +194,10 @@ def fors_pk_from_sig(P, tree, leaf, indices, sig):
 
 def digest(R, P, root, m):
     d = keccak256(R + P + root + FRAME + m)
-    bits = int.from_bytes(d[:20], "big")                                    # the K FORS indices, A bits each (160 bits)
-    index = (int.from_bytes(d[20:23], "big") % 2**23) << 5 | d[23] % 2**5   # 28 bits: the leaf, bottom layer lowest
-    return index, [(bits >> (160 - A * (c + 1))) & (2**A - 1) for c in range(K)]
+    md = (K * A + 7) // 8
+    bits = int.from_bytes(d[:md], "big")                                          # the K FORS indices, A bits each (170 bits in 22 bytes)
+    index = (int.from_bytes(d[md:md + 4], "big") % 2**25) << 5 | d[md + 4] % 2**5 # 30 bits: the leaf, bottom layer lowest
+    return index, [(bits >> (8 * md - A * (c + 1))) & (2**A - 1) for c in range(K)]
 
 
 def position(index, layer):
@@ -215,7 +216,7 @@ def keygen(S, b):
         raise ValueError(f"seed must be {SEED_LEN} bytes")
     if b not in (STANDARD, AUTOMATED):
         raise ValueError("unsupported signing profile")
-    o = shake256(TAG + bytes(6) + bytes([b]) + adrs(0, 0, KEYS) + S, N + 32)    # the profile b in P's place: a key per profile
+    o = shake256(TAG + bytes(N - 12) + bytes([b]) + adrs(0, 0, KEYS) + S, N + 32)    # the profile b in P's place: a key per profile
     P, prf = o[:N], o[N:]
     node = tree_node(P, 2, 0)
     kept = merkle([wots_pk(P, S, 2, 0, j) for j in range(2**b)], node)
@@ -291,6 +292,6 @@ if __name__ == "__main__":
     sig = sign(sk, m)
     if sig is None:
         raise SystemExit("reference signing failed")
-    assert len(sig) == SIG == 5646 and verify(pk, m, sig)
+    assert len(sig) == SIG == 6772 and verify(pk, m, sig)
     assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

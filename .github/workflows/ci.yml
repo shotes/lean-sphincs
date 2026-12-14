@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  evm:
+    name: EVM and Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.9.0 # the forge that measured evm/gas.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pycryptodome
+        run: python3 -m pip install pycryptodome
+
+      - name: forge test
+        working-directory: evm
+        run: forge test
+
+      - name: scripts/check.py
+        run: python3 scripts/check.py
+
+      - name: Python tests
+        run: python3 -m unittest discover -s evm
+
+  lean:
+    name: Lean
+    # The org's largest self-hosted runner for pushes to main and PRs from this repository. PRs from forks run
+    # on a GitHub-hosted runner instead (about 15 minutes there): their code never reaches the self-hosted runners.
+    runs-on: ${{ fromJSON((github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted-ghr", "size-gigachungus-x64"]' || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    steps:
+      - name: Runner
+        run: |
+          nproc
+          free -g
+          df -h
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install elan
+        run: |
+          # elan-init.sh at elan v4.5.0
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/36ddaff586712bd1b667caf5ee2a55137eb5a89a/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat formal/lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: lake exe cache get
+        working-directory: formal
+        run: lake exe cache get
+
+      - name: lake build
+        working-directory: formal
+        run: lake build

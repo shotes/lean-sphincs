@@ -1,11 +1,11 @@
-"""Deterministic pure-IEEE-754 float helpers and the heavy-cover generator for Proof/Certificates/H28/B20.
+"""Deterministic pure-IEEE-754 float helpers and the heavy-cover generator for Proof/Certificates/H30/B20.
 
 Used by `scripts/certificates.py` for:
   1. Pure-IEEE-754 elementary functions (`fexp`, `fexpm1`, `flog`, `flog1p`, `flog2`, `flgamma`, `fpow2`,
      `fpowi`, `two`, `nelder_mead`), which rely only on `+`, `-`, `*`, `/`, `floor`, `frexp`, and `ldexp` so
      parameter selection is identical across platforms.
-  2. The single heavy cover (`[qCut + 1, 2^143]`) that closes the top half-octave of `b = 20` (`N = 340,000`)
-     in `Proof/Certificates/H28/B20/HeavyCoverData.lean` and `HeavyCover.lean`.
+  2. The single heavy cover (`[qCut + 1, 2^159]`) that closes the top half-octave of `b = 20` (`N = 130,687`)
+     in `Proof/Certificates/H30/B20/HeavyCoverData.lean` and `HeavyCover.lean`.
 
 Dependencies: Python 3.12+ and numpy (numpy is used only in `fexp_np` / `flog_np` inside `JModel`).
 """
@@ -183,14 +183,14 @@ def expLow(u, J, P):
 
 ELOW = Fr(27182818283, 10 ** 10)
 
-# ---------------- scheme constants (leanSPHINCS H=28) ----------------
+# ---------------- scheme constants (leanSPHINCS H=30) ----------------
 
-N_BYTES = 18
+N_BYTES = 20
 D = 8 * N_BYTES
-LAYERS = (18, 5, 5)
+LAYERS = (20, 5, 5)
 TOP, TOTAL = LAYERS[0], sum(LAYERS)
 KQ = Fr(1, 2 ** TOTAL)
-FK, FA = 16, 10
+FK, FA = 17, 10
 CUSHION = 1
 
 def slackOf(D):

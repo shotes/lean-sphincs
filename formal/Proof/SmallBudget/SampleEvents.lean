@@ -7,7 +7,7 @@ public import Proof.CoverPotential.FairCoin
 @[expose] public section
 
 /-! The events of one sample of the small-budget route: a correct guess or the refined bad event of a valid
-finished run is a payoff event of the linear potential, the event A4, or a cover (`D = digestBits`, 144). -/
+finished run is a payoff event of the linear potential, the event A4, or a cover (`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 

@@ -48,25 +48,43 @@ noncomputable def newPairsPV (parameter : PublicParameter) (data : PublicData) (
     (s s' : State) : List PV :=
   (newPairs parameter data m s s').map fun q => (q, pview parameter data s' q)
 
-/-- A view is near-covered if it is missing at most one FORS tree under `d`. -/
-def NearAll (v : View) (d : Multiset View) : Prop :=
-  ∃ κ : FTree, NearSub v κ d
+/-- A view is sibling-near-covered at tree `κ` if its sibling in tree `κ` is disclosed AND every
+other tree `κ' ≠ κ` is covered under `d`. -/
+def SibNearSub (v : View) (κ : FTree) (d : Multiset View) : Prop :=
+  H0.CoverF (sib (v.2 κ)) ((H0Avg.marksAt v.1 d).map fun m => m κ) ∧ NearSub v κ d
 
-/-- Some pair-view in `P` is near-covered under `d`. -/
+theorem sibNearSub_mono {v : View} {κ : FTree} {d₁ d₂ : Multiset View} (hle : d₁ ≤ d₂)
+    (h : SibNearSub v κ d₁) : SibNearSub v κ d₂ := by
+  refine ⟨?_, nearSub_mono hle h.2⟩
+  have h1 := h.1
+  unfold H0.CoverF at h1 ⊢
+  rw [H0.mem_marks_map] at h1 ⊢
+  obtain ⟨b, hb, heq⟩ := h1
+  exact ⟨b, Multiset.mem_of_le hle hb, heq⟩
+
+/-- A view is armed-near-covered if it is fully covered or sibling-near-covered at some tree `κ`. -/
+def NearAll (v : View) (d : Multiset View) : Prop :=
+  CoverAll v d ∨ ∃ κ : FTree, SibNearSub v κ d
+
+/-- Some pair-view in `P` is armed-near-covered under `d`. -/
 def NearAny (P : List PV) (d : Multiset View) : Prop :=
   ∃ pv ∈ P, NearAll pv.2 d
 
-/-- A view is near-covered specifically at `f = (f.index, f.κ, f.leaf)`. -/
+/-- A view is sibling-near-covered specifically at `f = (f.index, f.κ, f.leaf)`. -/
 def NearAt (f : FIn) (v : View) (d : Multiset View) : Prop :=
-  v.1 = localIdx f.index ∧ v.2 f.κ = f.leaf ∧ NearSub v f.κ d
+  v.1 = localIdx f.index ∧ v.2 f.κ = f.leaf ∧ SibNearSub v f.κ d
 
-/-- Some pair-view in `P` is near-covered specifically at `f`. -/
+/-- Some pair-view in `P` is sibling-near-covered specifically at `f`. -/
 def NearAtAny (f : FIn) (P : List PV) (d : Multiset View) : Prop :=
   ∃ pv ∈ P, NearAt f pv.2 d
 
 /-- Indicator witness for `NearAt f`. -/
 noncomputable def witnessNearAt (f : FIn) (v : View) (d : Multiset View) : ℝ≥0∞ :=
   if NearAt f v d then 1 else 0
+
+/-- Sibling-near witness: number of trees `κ` at which `target` is sibling-near-covered. -/
+noncomputable def witnessSibNear (target : View) (D : Multiset View) : ℝ≥0∞ :=
+  ∑ κ, if SibNearSub target κ D then 1 else 0
 
 /-- Unconditional near witness (without sibling requirement): number of trees `κ` at which `target` is near covered. -/
 noncomputable def witnessNearU (target : View) (D : Multiset View) : ℝ≥0∞ :=
@@ -213,11 +231,12 @@ noncomputable def priceNear (d : Multiset View) : ℝ≥0∞ :=
 theorem forsTrees_pos' : 0 < forsTrees := Params.forsTrees_pos
 
 theorem nearAll_of_coverAll {v : View} {d : Multiset View} (h : CoverAll v d) : NearAll v d :=
-  ⟨⟨0, forsTrees_pos'⟩, fun κ' _ => h κ'⟩
+  Or.inl h
 
 theorem nearAll_monoD {v : View} {d₁ d₂ : Multiset View} (hle : d₁ ≤ d₂) (h : NearAll v d₁) :
     NearAll v d₂ :=
-  let ⟨κ, hκ⟩ := h; ⟨κ, nearSub_mono hle hκ⟩
+  h.elim (fun hc => Or.inl fun κ => treeCovered_mono hle (hc κ))
+    (fun ⟨κ, hκ⟩ => Or.inr ⟨κ, sibNearSub_mono hle hκ⟩)
 
 theorem nearAny_monoP {P₁ P₂ : List PV} (hsub : ∀ x ∈ P₁, x ∈ P₂) {d : Multiset View}
     (h : NearAny P₁ d) : NearAny P₂ d :=
@@ -229,7 +248,7 @@ theorem nearAny_monoD {P : List PV} {d₁ d₂ : Multiset View} (hle : d₁ ≤ 
 
 theorem nearAt_imp_nearAll {f : FIn} {v : View} {d : Multiset View} (h : NearAt f v d) :
     NearAll v d :=
-  ⟨f.κ, h.2.2⟩
+  Or.inr ⟨f.κ, h.2.2⟩
 
 theorem nearAtAny_imp_nearAny {f : FIn} {P : List PV} {d : Multiset View} (h : NearAtAny f P d) :
     NearAny P d :=
@@ -238,13 +257,124 @@ theorem nearAtAny_imp_nearAny {f : FIn} {P : List PV} {d : Multiset View} (h : N
 theorem nearAt_of_same_marks {f : FIn} {v : View} {d₁ d₂ : Multiset View}
     (hmarks : H0Avg.marksAt (localIdx f.index) d₂ = H0Avg.marksAt (localIdx f.index) d₁)
     (h : NearAt f v d₂) : NearAt f v d₁ := by
-  refine ⟨h.1, h.2.1, ?_⟩
-  exact (nearSub_iff v.1 v.2 f.κ d₁).2 fun κ'' => by
-    by_cases hκ'' : κ'' = f.κ
-    · exact Or.inl hκ''
-    · have h2 := ((nearSub_iff v.1 v.2 f.κ d₂).1 h.2.2 κ'').resolve_left hκ''
-      rw [h.1, hmarks, ← h.1] at h2
-      exact Or.inr h2
+  refine ⟨h.1, h.2.1, ?_, ?_⟩
+  · have hs := h.2.2.1
+    rw [h.1, hmarks, ← h.1] at hs
+    exact hs
+  · exact (nearSub_iff v.1 v.2 f.κ d₁).2 fun κ'' => by
+      by_cases hκ'' : κ'' = f.κ
+      · exact Or.inl hκ''
+      · have h2 := ((nearSub_iff v.1 v.2 f.κ d₂).1 h.2.2.2 κ'').resolve_left hκ''
+        rw [h.1, hmarks, ← h.1] at h2
+        exact Or.inr h2
+
+theorem freshAvg_coverF_sib (Xs : Multiset FLeaf) :
+    freshAvg (Finset.univ : Finset FLeaf) (fun t => if H0.CoverF (sib t) Xs then (1 : ℝ≥0∞) else 0) =
+      H0.φF Xs := by
+  unfold freshAvg H0.φF
+  congr 1
+  refine Finset.sum_bij (fun t _ => sib t) (fun _ _ => Finset.mem_univ _)
+    (fun a _ b _ h => by have := congrArg sib h; rwa [sib_sib, sib_sib] at this)
+    (fun b _ => ⟨sib b, Finset.mem_univ _, sib_sib b⟩)
+    (fun _ _ => rfl)
+
+/-- Exact sibling-near price: since `sib` is an involution on `FLeaf`, each tree contributes
+`price d`, so `priceW witnessSibNear d = forsTrees * price d`. -/
+theorem priceW_witnessSibNear_eq (d : Multiset View) :
+    priceW witnessSibNear d = (forsTrees : ℝ≥0∞) * price d := by
+  unfold priceW price
+  rw [mul_left_comm]
+  congr 1
+  rw [show (Finset.univ : Finset View) = (Finset.univ : Finset (Fin (2 ^ subtreeHeight) × (FTree → FLeaf)))
+    from rfl, H0Avg.freshAvg_prod, H0Avg.freshAvg_prod]
+  have hw_sib : ∀ (l : Fin (2 ^ subtreeHeight)) (τ : FTree → FLeaf), witnessSibNear (l, τ) d =
+      ∑ κ, ∏ κ', (fun κ' (t : FLeaf) =>
+        if κ' = κ then (if H0.CoverF (sib t) ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0)
+        else (if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0)) κ' (τ κ') := by
+    intro l τ
+    unfold witnessSibNear
+    refine Finset.sum_congr rfl fun κ _ => ?_
+    by_cases h : SibNearSub (l, τ) κ d
+    · rw [ite_eq_left h]
+      refine (Finset.prod_eq_one fun κ' _ => ?_).symm
+      dsimp only
+      by_cases hκ : κ' = κ
+      · subst hκ; rw [ite_eq_left rfl, ite_eq_left h.1]
+      · rw [ite_eq_right hκ, ite_eq_left (((nearSub_iff l τ κ d).1 h.2 κ').resolve_left hκ)]
+    · rw [ite_eq_right h]
+      by_cases hs : H0.CoverF (sib (τ κ)) ((H0Avg.marksAt l d).map fun m => m κ)
+      · have hns : ¬NearSub (l, τ) κ d := fun h2 => h ⟨hs, h2⟩
+        rw [nearSub_iff] at hns
+        push Not at hns
+        obtain ⟨κ', hne, hnc⟩ := hns
+        exact (Finset.prod_eq_zero (Finset.mem_univ κ') (by dsimp only; rw [ite_eq_right hne, ite_eq_right hnc])).symm
+      · exact (Finset.prod_eq_zero (Finset.mem_univ κ) (by dsimp only; rw [ite_eq_left rfl, ite_eq_right hs])).symm
+  have hw_cov : ∀ (l : Fin (2 ^ subtreeHeight)) (τ : FTree → FLeaf), witness (l, τ) d =
+      ∏ κ', (fun κ' (t : FLeaf) =>
+        if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0) κ' (τ κ') := by
+    intro l τ
+    unfold witness
+    by_cases h : CoverAll (l, τ) d
+    · rw [ite_eq_left h]
+      refine (Finset.prod_eq_one fun κ' _ => ?_).symm
+      have hc := h κ'
+      unfold TreeCovered at hc
+      exact ite_eq_left (by unfold H0.CoverF; rwa [H0.mem_marks_map])
+    · rw [ite_eq_right h]
+      unfold CoverAll at h
+      push Not at h
+      obtain ⟨κ', hnc⟩ := h
+      have hnc' : ¬H0.CoverF (τ κ') ((H0Avg.marksAt l d).map fun m => m κ') := by
+        unfold H0.CoverF; rwa [H0.mem_marks_map]
+      exact (Finset.prod_eq_zero (Finset.mem_univ κ') (ite_eq_right hnc')).symm
+  have hinner : ∀ l : Fin (2 ^ subtreeHeight),
+      freshAvg (Finset.univ : Finset (FTree → FLeaf)) (fun τ => witnessSibNear (l, τ) d) =
+        (forsTrees : ℝ≥0∞) * freshAvg (Finset.univ : Finset (FTree → FLeaf)) (fun τ => witness (l, τ) d) := by
+    intro l
+    simp_rw [hw_sib l, hw_cov l]
+    rw [H0.freshAvg_sum', H0Avg.freshAvg_pi_prod (fun κ' (t : FLeaf) =>
+      if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0)]
+    have hterm : ∀ κ : FTree,
+        freshAvg (Finset.univ : Finset (FTree → FLeaf)) (fun τ =>
+          ∏ κ', (fun κ' (t : FLeaf) =>
+            if κ' = κ then (if H0.CoverF (sib t) ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0)
+            else (if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0)) κ' (τ κ')) =
+        ∏ κ' : FTree, H0.φF ((H0Avg.marksAt l d).map fun m => m κ') := fun κ => by
+      rw [H0Avg.freshAvg_pi_prod (fun κ' (t : FLeaf) =>
+        if κ' = κ then (if H0.CoverF (sib t) ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0)
+        else (if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0))]
+      refine Finset.prod_congr rfl fun κ' _ => ?_
+      by_cases hκ : κ' = κ
+      · subst hκ; simp only [ite_true]; exact freshAvg_coverF_sib _
+      · simp only [ite_eq_right hκ]; rfl
+    rw [Finset.sum_congr rfl fun κ _ => hterm κ, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul]
+    rfl
+  simp_rw [hinner]
+  unfold freshAvg
+  rw [← Finset.mul_sum, mul_left_comm]
+
+theorem freshAvg_nearAll_le_price_mul (d : Multiset View) :
+    landing * freshAvg Finset.univ (fun v => if NearAll v d then (1 : ℝ≥0∞) else 0) ≤
+      price d + (forsTrees : ℝ≥0∞) * price d := by
+  have hpt : ∀ v : View, (if NearAll v d then (1 : ℝ≥0∞) else 0) ≤ witness v d + witnessSibNear v d := fun v => by
+    by_cases h : NearAll v d
+    · rw [ite_eq_left h]
+      rcases h with hcov | ⟨κ, hκ⟩
+      · unfold witness; rw [ite_eq_left hcov]; exact le_self_add
+      · unfold witnessSibNear
+        refine le_trans ?_ le_add_self
+        refine le_trans ?_ (Finset.single_le_sum (fun _ _ => bot_le) (Finset.mem_univ κ))
+        rw [ite_eq_left hκ]
+    · rw [ite_eq_right h]; exact bot_le
+  calc landing * freshAvg Finset.univ (fun v => if NearAll v d then (1 : ℝ≥0∞) else 0)
+      ≤ landing * freshAvg Finset.univ (fun v => witness v d + witnessSibNear v d) :=
+        mul_le_mul_right (freshAvg_mono _ fun v _ => hpt v) _
+    _ = landing * freshAvg Finset.univ (fun v => witness v d) +
+          landing * freshAvg Finset.univ (fun v => witnessSibNear v d) := by
+        rw [freshAvg_add, mul_add]
+    _ = price d + (forsTrees : ℝ≥0∞) * price d := by
+        rw [← priceW_witnessSibNear_eq d]; rfl
 
 theorem priceNear_mono {d₁ d₂ : Multiset View} (hle : d₁ ≤ d₂) : priceNear d₁ ≤ priceNear d₂ :=
   (priceW_props witnessNearU_props).1 d₁ d₂ hle
@@ -252,109 +382,83 @@ theorem priceNear_mono {d₁ d₂ : Multiset View} (hle : d₁ ≤ d₂) : price
 theorem priceNear_ne_top (d : Multiset View) : priceNear d ≠ ⊤ :=
   (priceW_props witnessNearU_props).2 d
 
+theorem witness_wprops : WitnessProps witness := fun v =>
+  ⟨fun small large hle => witness_mono v small large hle,
+   fun D => ne_top_of_le_ne_top ENNReal.one_ne_top (by unfold witness; split_ifs <;> norm_num)⟩
+
 theorem priceW_witnessNearAt_le (f : FIn) (d : Multiset View) :
-    priceW (witnessNearAt f) d ≤ ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d := by
-  unfold priceNear priceW
-  rw [mul_left_comm]
+    priceW (witnessNearAt f) d ≤ price d := by
+  unfold price priceW
   refine mul_le_mul_right ?_ _
   have hleaf : freshAvg (Finset.univ : Finset FLeaf) (fun t => if t = f.leaf then (1 : ℝ≥0∞) else 0) =
       ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ := by
     unfold freshAvg
     rw [Finset.card_univ, Fintype.card_fin, Finset.sum_ite_eq' Finset.univ f.leaf,
       ite_eq_left (Finset.mem_univ _), mul_one]
-  have hsplit : ∀ (l : Fin (2 ^ subtreeHeight)) (τ : FTree → FLeaf),
-      witnessNearAt f (l, τ) d =
-        (if l = localIdx f.index then (1 : ℝ≥0∞) else 0) *
+  have hleaf_sib : freshAvg (Finset.univ : Finset FLeaf) (fun t => if t = sib f.leaf then (1 : ℝ≥0∞) else 0) =
+      ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ := by
+    unfold freshAvg
+    rw [Finset.card_univ, Fintype.card_fin, Finset.sum_ite_eq' Finset.univ (sib f.leaf),
+      ite_eq_left (Finset.mem_univ _), mul_one]
+  rw [show (Finset.univ : Finset View) = (Finset.univ : Finset (Fin (2 ^ subtreeHeight) × (FTree → FLeaf)))
+    from rfl, H0Avg.freshAvg_prod, H0Avg.freshAvg_prod]
+  refine freshAvg_mono _ fun l _ => ?_
+  by_cases hsib : l = localIdx f.index ∧ H0.CoverF (sib f.leaf) ((H0Avg.marksAt l d).map fun m => m f.κ)
+  · have hsplit : ∀ τ : FTree → FLeaf,
+        witnessNearAt f (l, τ) d ≤
           ∏ κ', (fun κ' (t : FLeaf) =>
             if κ' = f.κ then (if t = f.leaf then (1 : ℝ≥0∞) else 0)
             else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0) κ' (τ κ') := by
-    intro l τ
-    unfold witnessNearAt NearAt
-    by_cases h1 : l = localIdx f.index ∧ τ f.κ = f.leaf ∧ NearSub (l, τ) f.κ d
-    · rw [ite_eq_left h1, ite_eq_left h1.1, one_mul]
-      refine (Finset.prod_eq_one fun κ' _ => ?_).symm
-      dsimp only
-      by_cases hκ : κ' = f.κ
-      · subst hκ; rw [ite_eq_left rfl, ite_eq_left h1.2.1]
-      · have hc := ((nearSub_iff l τ f.κ d).1 h1.2.2 κ').resolve_left hκ
-        rw [ite_eq_right hκ, ite_eq_left hc]
-    · rw [ite_eq_right h1]
-      by_cases hl : l = localIdx f.index
-      · rw [ite_eq_left hl, one_mul]
-        by_cases hfl : τ f.κ = f.leaf
-        · have hns : ¬NearSub (l, τ) f.κ d := fun h => h1 ⟨hl, hfl, h⟩
-          rw [nearSub_iff] at hns
-          push Not at hns
-          obtain ⟨κ', hne, hnc⟩ := hns
-          refine (Finset.prod_eq_zero (Finset.mem_univ κ') ?_).symm
-          dsimp only; rw [ite_eq_right hne, ite_eq_right hnc]
-        · refine (Finset.prod_eq_zero (Finset.mem_univ f.κ) ?_).symm
-          dsimp only; rw [ite_eq_left rfl, ite_eq_right hfl]
-      · rw [ite_eq_right hl, zero_mul]
-  have hsplitW : ∀ (l : Fin (2 ^ subtreeHeight)) (τ : FTree → FLeaf),
-      (if l = localIdx f.index then (1 : ℝ≥0∞) else 0) *
-        (∏ κ', (fun κ' (t : FLeaf) =>
-          if κ' = f.κ then (1 : ℝ≥0∞)
-          else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0) κ' (τ κ')) ≤
-      witnessNearU (l, τ) d := by
-    intro l τ
-    by_cases hns : NearSub (l, τ) f.κ d
-    · refine le_trans ?_ (Finset.single_le_sum
-        (f := fun κ => if NearSub (l, τ) κ d then (1 : ℝ≥0∞) else 0)
-        (fun _ _ => bot_le) (Finset.mem_univ f.κ))
-      rw [ite_eq_left hns]
-      refine mul_le_one' (by split_ifs <;> simp) (Finset.prod_le_one fun κ' _ => by dsimp only; split_ifs <;> simp)
-    · rw [nearSub_iff] at hns
-      push Not at hns
-      obtain ⟨κ', hne, hnc⟩ := hns
-      have h0 : (∏ κ'', (fun κ'' (t : FLeaf) =>
-          if κ'' = f.κ then (1 : ℝ≥0∞)
-          else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ'') then 1 else 0) κ'' (τ κ'')) = 0 :=
-        Finset.prod_eq_zero (Finset.mem_univ κ') (by dsimp only; rw [ite_eq_right hne, ite_eq_right hnc])
-      rw [h0, mul_zero]; exact bot_le
-  rw [show (Finset.univ : Finset View) = (Finset.univ : Finset (Fin (2 ^ subtreeHeight) × (FTree → FLeaf)))
-    from rfl, H0Avg.freshAvg_prod, H0Avg.freshAvg_prod]
-  have hconst_mul : ∀ (U : Finset (Fin (2 ^ subtreeHeight))) (c : ℝ≥0∞) (G : Fin (2 ^ subtreeHeight) → ℝ≥0∞),
-      freshAvg U (fun l => c * G l) = c * freshAvg U G := fun U c G => by
-    unfold freshAvg; rw [← Finset.mul_sum, mul_left_comm]
-  have hconst_mulτ : ∀ (c : ℝ≥0∞) (G : (FTree → FLeaf) → ℝ≥0∞),
-      freshAvg (Finset.univ : Finset (FTree → FLeaf)) (fun τ => c * G τ) =
-        c * freshAvg (Finset.univ : Finset (FTree → FLeaf)) G := fun c G => by
-    unfold freshAvg; rw [← Finset.mul_sum, mul_left_comm]
-  have hinner : ∀ l : Fin (2 ^ subtreeHeight),
-      freshAvg (Finset.univ : Finset (FTree → FLeaf)) (fun τ => witnessNearAt f (l, τ) d) ≤
-        ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-          freshAvg (Finset.univ : Finset (FTree → FLeaf)) (fun τ => witnessNearU (l, τ) d) := by
-    intro l
-    simp_rw [hsplit l]
-    rw [hconst_mulτ, H0Avg.freshAvg_pi_prod (fun κ' (t : FLeaf) =>
-      if κ' = f.κ then (if t = f.leaf then (1 : ℝ≥0∞) else 0)
-      else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0)]
-    rw [Fintype.prod_eq_mul_prod_compl f.κ]
-    simp only [ite_true]
-    rw [hleaf]
-    have hprod_eq : ∏ κ' ∈ ({f.κ}ᶜ : Finset FTree),
-        freshAvg (Finset.univ : Finset FLeaf) (fun t =>
-          if κ' = f.κ then (if t = f.leaf then (1 : ℝ≥0∞) else 0)
-          else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0) =
-        ∏ κ' : FTree, freshAvg (Finset.univ : Finset FLeaf) (fun t =>
-          if κ' = f.κ then (1 : ℝ≥0∞)
-          else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0) := by
-      rw [Fintype.prod_eq_mul_prod_compl f.κ]
-      simp only [ite_true, H0Avg.freshAvg_const', one_mul]
-      refine Finset.prod_congr rfl fun κ' hκ' => ?_
-      have hne : κ' ≠ f.κ := by simpa using hκ'
-      simp only [ite_eq_right hne]
-    rw [hprod_eq, ← H0Avg.freshAvg_pi_prod (fun κ' (t : FLeaf) =>
-      if κ' = f.κ then (1 : ℝ≥0∞)
-      else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0),
-      mul_left_comm, ← hconst_mulτ]
-    exact mul_le_mul_right (freshAvg_mono _ fun τ _ => hsplitW l τ) _
-  calc freshAvg Finset.univ (fun l => freshAvg Finset.univ fun τ => witnessNearAt f (l, τ) d)
-      ≤ freshAvg Finset.univ (fun l => ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-          freshAvg Finset.univ fun τ => witnessNearU (l, τ) d) :=
-        freshAvg_mono _ fun l _ => hinner l
-    _ = _ := hconst_mul _ _ _
+      intro τ
+      unfold witnessNearAt NearAt
+      by_cases h1 : l = localIdx f.index ∧ τ f.κ = f.leaf ∧ SibNearSub (l, τ) f.κ d
+      · rw [ite_eq_left h1]
+        refine le_of_eq (Finset.prod_eq_one fun κ' _ => ?_).symm
+        dsimp only
+        by_cases hκ : κ' = f.κ
+        · subst hκ; rw [ite_eq_left rfl, ite_eq_left h1.2.1]
+        · have hc := ((nearSub_iff l τ f.κ d).1 h1.2.2.2 κ').resolve_left hκ
+          rw [ite_eq_right hκ, ite_eq_left hc]
+      · rw [ite_eq_right h1]; exact bot_le
+    have hw_cov : ∀ τ : FTree → FLeaf, witness (l, τ) d =
+        ∏ κ', (fun κ' (t : FLeaf) =>
+          if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0) κ' (τ κ') := by
+      intro τ
+      unfold witness
+      by_cases h : CoverAll (l, τ) d
+      · rw [ite_eq_left h]
+        refine (Finset.prod_eq_one fun κ' _ => ?_).symm
+        have hc := h κ'; unfold TreeCovered at hc
+        exact ite_eq_left (by unfold H0.CoverF; rwa [H0.mem_marks_map])
+      · rw [ite_eq_right h]; unfold CoverAll at h; push Not at h
+        obtain ⟨κ', hnc⟩ := h
+        have hnc' : ¬H0.CoverF (τ κ') ((H0Avg.marksAt l d).map fun m => m κ') := by
+          unfold H0.CoverF; rwa [H0.mem_marks_map]
+        exact (Finset.prod_eq_zero (Finset.mem_univ κ') (ite_eq_right hnc')).symm
+    refine (freshAvg_mono _ fun τ _ => hsplit τ).trans ?_
+    simp_rw [hw_cov]
+    rw [H0Avg.freshAvg_pi_prod (fun κ' (t : FLeaf) =>
+        if κ' = f.κ then (if t = f.leaf then (1 : ℝ≥0∞) else 0)
+        else if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then 1 else 0),
+      H0Avg.freshAvg_pi_prod (fun κ' (t : FLeaf) =>
+        if H0.CoverF t ((H0Avg.marksAt l d).map fun m => m κ') then (1 : ℝ≥0∞) else 0)]
+    refine Finset.prod_le_prod fun κ' _ => ?_
+    by_cases hκ : κ' = f.κ
+    · subst hκ
+      simp only [ite_true]
+      rw [hleaf, ← hleaf_sib]
+      refine freshAvg_mono _ fun t _ => ?_
+      by_cases ht : t = sib f.leaf
+      · subst ht; rw [ite_eq_left rfl, ite_eq_left hsib.2]
+      · rw [ite_eq_right ht]; exact bot_le
+    · simp only [ite_eq_right hκ, le_refl]
+  · have hzero : ∀ τ : FTree → FLeaf, witnessNearAt f (l, τ) d = 0 := fun τ => by
+      unfold witnessNearAt NearAt
+      refine ite_eq_right fun h1 => hsib ⟨h1.1, ?_⟩
+      have h := h1.2.2.1
+      rwa [h1.2.1] at h
+    simp_rw [hzero]
+    rw [H0Avg.freshAvg_const']; exact bot_le
 
 /-! ### Index-level reveal probability `idxRate` and `OpensIdxS` -/
 
@@ -951,7 +1055,7 @@ theorem coinRiskF_le_det (K : Ctx) (data : PublicData) {s : State} {P : List Pai
     (hP : PInv K.p data s P) (hM : MInv K.p data s Ms)
     (hLC : LiveCachedInv K.p data Qtot Ms L s y) (hL : (livePairs L P).length ≤ Lmax) :
     coinRiskF K data s Ms L y ≤
-      ν * ((Qtot : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (Qtot : ℝ≥0∞) * ν := by
+      ν * ((Qtot : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * ((1 - landing) * ν) := by
   have hsum : ((live L Ms).map fun m => offMass K.p data s m).sum ≤
       ν * ((((live L Ms).map fun m => cachedCount K.p data m s).sum : ℕ) +
         ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * ((((live L Ms).map fun m => landedCount K.p data m s).sum : ℕ) : ℝ≥0∞)) := by
@@ -972,26 +1076,23 @@ theorem coinRiskF_le_det (K : Ctx) (data : PublicData) {s : State} {P : List Pai
                 add_le_add (offMass_le_counts K.p data s m) ih
             _ = _ := by ring
     exact hlist (live L Ms)
-  have hrate : rateS ≤ 2 * ν := by
+  have hrate : rateS = ν + (1 - landing) * ν := by
     unfold rateS
     have hcard_eq : (Fintype.card Randomness : ℝ≥0∞)⁻¹ = ν := by
       rw [GraphView.card_randomness]; unfold ν; norm_num
-    rw [hcard_eq]
-    calc ν * ((1 - landing) + 1) ≤ ν * (1 + 1) := mul_le_mul_right (add_le_add tsub_le_self le_rfl) _
-      _ = 2 * ν := by rw [one_add_one_eq_two, mul_comm]
-  have hy_le : y ≤ Qtot := by unfold LiveCachedInv at hLC; omega
+    rw [hcard_eq]; ring
   have hlc_le : ((live L Ms).map fun m => cachedCount K.p data m s).sum + y ≤ Qtot := hLC
   have hland_le : ((live L Ms).map fun m => landedCount K.p data m s).sum ≤ Lmax :=
     (sum_landedCount_le_livePairs K.p data hP hM).trans hL
   unfold coinRiskF
   calc ((live L Ms).map fun m => offMass K.p data s m).sum + (y : ℝ≥0∞) * rateS
       ≤ ν * ((((live L Ms).map fun m => cachedCount K.p data m s).sum : ℕ) +
-          ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * (2 * ν) :=
+          ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * (ν + (1 - landing) * ν) :=
         add_le_add (hsum.trans (mul_le_mul_right (add_le_add le_rfl (mul_le_mul_right (by exact_mod_cast hland_le) _)) _))
-          (mul_le_mul_right hrate _)
+          (le_of_eq (by rw [hrate]))
     _ = ν * (((((live L Ms).map fun m => cachedCount K.p data m s).sum + y : ℕ) : ℝ≥0∞) +
-          ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * ν := by push_cast; ring
-    _ ≤ ν * ((Qtot : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (Qtot : ℝ≥0∞) * ν := by
+          ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * ((1 - landing) * ν) := by push_cast; ring
+    _ ≤ ν * ((Qtot : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * ((1 - landing) * ν) := by
         gcongr
 
 /-! ### `A4Unarmed`, `finalA4Unarmed`, and the unarmed contact potential `psiU` -/
@@ -1011,6 +1112,7 @@ def A4Unarmed (K : Ctx) (root : Digest) (T : Coordinate → Digest) (s : State) 
       Unsigned outcome.2.1 (outcome.1.message, outcome.1.signature.randomness) ∧
       (Lifetime.localDigestView digest).1 = localIdx f.index ∧
       (Lifetime.localDigestView digest).2 f.κ = f.leaf ∧
+      sib f.leaf ∈ HiddenBridge.revealedSet R (digestIndex digest) f.κ ∧
       ∀ κ', κ' ≠ f.κ → TreeCov (HiddenBridge.revealedSet R) (fullDigestView digest) κ') ∨
   RecordedPairU K T s F_arm
 
@@ -1060,12 +1162,11 @@ noncomputable def plwU (K : Ctx) (F_arm : Set FIn) (s : State) (f : FIn) : ℝ�
 noncomputable def sigIdxRisk (Fail : Finset (Fin (2 ^ subtreeHeight))) (L : QueryLog SigningSpec) : ℝ≥0∞ :=
   ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * (idxRate + failMass Fail)
 
-/-- Future-digest near-cover risk at a single leaf: `(2^forsHeight)⁻¹ * potG ... witnessNearU ... [] ... y`. -/
+/-- Future-digest near-cover risk at a single leaf: `potG ... witness ... [] ... y` (using `priceW_witnessNearAt_le : priceW (witnessNearAt f) d ≤ price d`). -/
 noncomputable def nearFutRisk (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
     (Fail : Finset (Fin (2 ^ subtreeHeight))) (s : State) (Ms : List Message)
     (L : QueryLog SigningSpec) (d : Multiset View) (y : ℕ) : ℝ≥0∞ :=
-  ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-    potG K.p data witnessNearU wbar 0 Fail (fun _ => False) s [] Ms L d y
+  potG K.p data witness wbar 0 Fail (fun _ => False) s [] Ms L d y
 
 /-- Unarmed coefficient of `f` (excluding `plwU`). -/
 noncomputable def baseCoefU (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
@@ -1119,7 +1220,7 @@ theorem finalA4Unarmed_le_psiU (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
           rintro T ⟨_, hrev | hnear | hpair⟩
           · obtain ⟨f, hfa, hrec, hfct, hmem⟩ := hrev
             exact Or.inl ⟨f, hfa, hrec, hfct, Or.inl hmem⟩
-          · obtain ⟨f, hfa, hrec, hfct, _, digest, hdig, hland, huns, hidx, hlf, hcov⟩ := hnear
+          · obtain ⟨f, hfa, hrec, hfct, _, digest, hdig, hland, huns, hidx, hlf, hsib, hcov⟩ := hnear
             refine Or.inl ⟨f, hfa, hrec, hfct, Or.inr ?_⟩
             set q : Pair := (outcome.1.message, outcome.1.signature.randomness)
             have hpb : HiddenBridge.cachedDigest s.cache K.p data.root outcome.1.message
@@ -1140,7 +1241,18 @@ theorem finalA4Unarmed_le_psiU (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
                 have hunsL : Unsigned L q := by rw [← hL_eq]; exact huns
                 refine ⟨(q, pview K.p data s q), List.mem_filter.2 ⟨hmemP, by simpa using hunsL⟩, ?_⟩
                 rw [hv]
-                exact ⟨hidx, hlf, fun κ' hκ' => treeCovered_of_treeCov hD _ κ' (hcov κ' hκ')⟩
+                have hsib_cov : H0.CoverF (sib ((Lifetime.localDigestView (truncateMessageDigest u)).2 f.κ))
+                    ((H0Avg.marksAt (Lifetime.localDigestView (truncateMessageDigest u)).1 d).map fun m => m f.κ) := by
+                  rw [hlf]
+                  have htc : TreeCovered (localIdx (digestIndex (truncateMessageDigest u)),
+                      fun _ => sib f.leaf) f.κ d := by
+                    simp only [HiddenBridge.revealedSet, Finset.mem_filter, Finset.mem_univ, true_and] at hsib
+                    exact hD _ _ _ hsib
+                  unfold TreeCovered at htc
+                  unfold H0.CoverF
+                  rw [H0.mem_marks_map]
+                  exact htc
+                exact ⟨hidx, hlf, hsib_cov, fun κ' hκ' => treeCovered_of_treeCov hD _ κ' (hcov κ' hκ')⟩
           · obtain ⟨f, g, hfa, hga, hrel, hf, hrf, hg, hrg⟩ := hpair
             have hne : (f.inC, f.v) ≠ (g.inC, g.v) := fun heq => by
               have hfg := FIn.key_inj heq; subst hfg; exact hrel.2 rfl
@@ -1392,51 +1504,45 @@ theorem psiU_newPair {Cmax Lmax : ℕ} (K : Ctx) (data : PublicData) (wbar : ℝ
           simp only [false_or, hL, ite_false, List.map_nil, List.sum_nil, zero_add]
           have hhit_le : pairE (fun u => if Landed (blockIndex (u firstCall)) ∧ NearAt f (viewOf u) d
                 then (1 : ℝ≥0∞) else 0) ≤
-              ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) y := by
+              hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) y := by
             have hrew : (fun u => if Landed (blockIndex (u firstCall)) ∧ NearAt f (viewOf u) d
                 then (1 : ℝ≥0∞) else 0) =
                 fun u => if Landed (blockIndex (u firstCall)) then witnessNearAt f (viewOf u) d else 0 := funext fun u => by
               unfold witnessNearAt; split_ifs <;> simp_all
             rw [hrew, pairE_landed (fun v => witnessNearAt f v d) 0, mul_zero, add_zero]
             change priceW (witnessNearAt f) d ≤ _
-            refine (priceW_witnessNearAt_le f d).trans (mul_le_mul_right ?_ _)
-            unfold hValueG priceNear
-            have hbase : excessW witnessNearU 0 d = priceW witnessNearU d := by unfold excessW; simp
+            refine (priceW_witnessNearAt_le f d).trans ?_
+            unfold hValueG
+            have hbase : excessW witness 0 d = price d := by unfold excessW priceW price; simp
             rw [← hbase]
-            exact base_le_termO hfair.le_one (excessW_props witnessNearU_props ENNReal.zero_ne_top)
+            exact base_le_termO hfair.le_one (excessW_props witness_wprops ENNReal.zero_ne_top)
               s Ms L (fun _ => False) d (signatureLimit - L.length) y
-          have hhv : pairE (fun u => hValueG K.p data witnessNearU wbar 0 (withPair K.p data s p u)
+          have hhv : pairE (fun u => hValueG K.p data witness wbar 0 (withPair K.p data s p u)
                 (addMsg Ms p.1) L d (signatureLimit - L.length) y) ≤
-              hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) := by
+              hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) := by
             unfold hValueG
-            exact termO_newPair hfair.le_one (excessW_props witnessNearU_props ENNReal.zero_ne_top)
+            exact termO_newPair hfair.le_one (excessW_props witness_wprops ENNReal.zero_ne_top)
               hM p hp0 L (fun _ => False) hrate d (signatureLimit - L.length) y
-          have hhv_mono : hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) y ≤
-              hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) := by
+          have hhv_mono : hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) y ≤
+              hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) := by
             unfold hValueG
-            exact termO_mono hfair.le_one (excessW_props witnessNearU_props ENNReal.zero_ne_top)
+            exact termO_mono hfair.le_one (excessW_props witness_wprops ENNReal.zero_ne_top)
               s Ms L (fun _ => False) d (signatureLimit - L.length) (Nat.le_succ y)
-          rw [pairE_const_mul, pairE_add, pairE_const, pairE_const_mul, pairE_add, pairE_const]
-          calc _ ≤ ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
-                ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                  ((y : ℝ≥0∞) * (hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
-                    failMass Fail) + ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * failMass Fail) :=
-              add_le_add (hhit_le.trans (mul_le_mul_right hhv_mono _))
-                (mul_le_mul_right (add_le_add (mul_le_mul_right (add_le_add hhv le_rfl) _) le_rfl) _)
-            _ ≤ ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                  (((y + 1 : ℕ) : ℝ≥0∞) *
-                    (hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
-                      failMass Fail) + ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * failMass Fail) := by
-              rw [← mul_add]
-              refine mul_le_mul_right ?_ _
+          rw [pairE_add, pairE_const, pairE_const_mul, pairE_add, pairE_const]
+          calc _ ≤ hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
+                ((y : ℝ≥0∞) * (hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
+                  failMass Fail) + ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * failMass Fail) :=
+              add_le_add (hhit_le.trans hhv_mono)
+                (add_le_add (mul_le_mul_right (add_le_add hhv le_rfl) _) le_rfl)
+            _ ≤ ((y + 1 : ℕ) : ℝ≥0∞) *
+                  (hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
+                    failMass Fail) + ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * failMass Fail := by
               rw [Nat.cast_add, Nat.cast_one]
-              calc hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
-                    ((y : ℝ≥0∞) * (hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
+              calc hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
+                    ((y : ℝ≥0∞) * (hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
                       failMass Fail) + ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * failMass Fail)
-                  ≤ (hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) + failMass Fail) +
-                    ((y : ℝ≥0∞) * (hValueG K.p data witnessNearU wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
+                  ≤ (hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) + failMass Fail) +
+                    ((y : ℝ≥0∞) * (hValueG K.p data witness wbar 0 s Ms L d (signatureLimit - L.length) (y + 1) +
                       failMass Fail) + ((signatureLimit - L.length : ℕ) : ℝ≥0∞) * failMass Fail) :=
                     add_le_add le_self_add le_rfl
                 _ = _ := by ring
@@ -1606,9 +1712,9 @@ theorem psiU_ordinary (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
     have h2 : nearFutRisk K data wbar Fail s Ms L d y ≤ nearFutRisk K data wbar Fail s Ms L d (y + 1) := by
       unfold nearFutRisk potG coreG
       simp only [false_or, hL, ite_false, List.map_nil, List.sum_nil, zero_add]
-      refine mul_le_mul_right (add_le_add (mul_le_mul' (by exact_mod_cast Nat.le_succ y)
-        (add_le_add (termO_mono hw (excessW_props witnessNearU_props ENNReal.zero_ne_top)
-          s Ms L (fun _ => False) d (signatureLimit - L.length) (Nat.le_succ y)) le_rfl)) le_rfl) _
+      exact add_le_add (mul_le_mul' (by exact_mod_cast Nat.le_succ y)
+        (add_le_add (termO_mono hw (excessW_props witness_wprops ENNReal.zero_ne_top)
+          s Ms L (fun _ => False) d (signatureLimit - L.length) (Nat.le_succ y)) le_rfl)) le_rfl
     calc sigIdxRisk Fail L + coinRiskF K data s Ms L y + nearFutRisk K data wbar Fail s Ms L d y + (y : ℝ≥0∞) * ν + ν
         = sigIdxRisk Fail L + coinRiskF K data s Ms L y + nearFutRisk K data wbar Fail s Ms L d y +
             ((y + 1 : ℕ) : ℝ≥0∞) * ν := by push_cast; ring
@@ -1627,7 +1733,7 @@ theorem psiU_ordinary (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
     · unfold coinRiskF; simp only [offMass_blocks hblocks, le_refl]
     · unfold nearFutRisk potG coreG
       simp only [false_or, hL, ite_false, List.map_nil, List.sum_nil, zero_add]
-      refine mul_le_mul_right (add_le_add (mul_le_mul_right (add_le_add ?_ le_rfl) _) le_rfl) _
+      refine add_le_add (mul_le_mul_right (add_le_add ?_ le_rfl) _) le_rfl
       unfold hValueG
       rw [termO_blocks wbar hblocks hcalls]
   have hFsub : F_arm ⊆ F_arm' := by
@@ -2316,29 +2422,28 @@ theorem psiU_sign (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
   have hn1 : signatureLimit - L.length = n + 1 := by omega
   set Cd : ℝ≥0∞ := (n : ℝ≥0∞) * (idxRate + failMass Fail) +
     (((restMsgs m L Ms).map fun m' => offMass K.p data s m').sum + (y : ℝ≥0∞) * rateS) +
-    ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
+    ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
     (y : ℝ≥0∞) * ν with hCd
   set NF : Run HashInput Coordinate (Option Signature) × State → ℝ≥0∞ := fun o1 =>
-    ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) *
-      creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witnessNearU 0)
-        (restMsgs m L Ms) (fun _ => False) o1 J) y []) with hNF
+    (y : ℝ≥0∞) *
+      creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witness 0)
+        (restMsgs m L Ms) (fun _ => False) o1 J) y [] with hNF
   have hNF_mean : ∑' o1, Pr{let x ← run}[x = o1] * NF o1 ≤
-      ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) *
-        hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y) := by
+      (y : ℝ≥0∞) * hValueG K.p data witness wbar 0 s Ms L d (n + 1) y := by
     rw [hNF]
-    have hrew : ∀ o1, Pr{let x ← run}[x = o1] * (((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) *
-        creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witnessNearU 0)
-          (restMsgs m L Ms) (fun _ => False) o1 J) y [])) =
-        (((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * (y : ℝ≥0∞)) * (Pr{let x ← run}[x = o1] *
-          creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witnessNearU 0)
+    have hrew : ∀ o1, Pr{let x ← run}[x = o1] * ((y : ℝ≥0∞) *
+        creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witness 0)
+          (restMsgs m L Ms) (fun _ => False) o1 J) y []) =
+        (y : ℝ≥0∞) * (Pr{let x ← run}[x = o1] *
+          creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witness 0)
             (restMsgs m L Ms) (fun _ => False) o1 J) y []) := fun _ => by ring
     simp_rw [hrew]
-    rw [ENNReal.tsum_mul_left, ← mul_assoc]
+    rw [ENNReal.tsum_mul_left]
     refine mul_le_mul_right ?_ _
     unfold hValueG
     rw [termO_eq_cons hm hM]
     exact term_expectO K.tg K.initial model (fun ρ call => hparse (m, ρ) call) (fun ρ call => hkind (m, ρ) call)
-      (pairInv_of_pinv hP m) (excessW_props witnessNearU_props ENNReal.zero_ne_top) _ _ budget y
+      (pairInv_of_pinv hP m) (excessW_props witness_wprops ENNReal.zero_ne_top) _ _ budget y
   have hplw_mean : ∀ f, ∑' o1, Pr{let x ← run}[x = o1] * plwU K F_arm o1.2 f ≤ plwU K F_arm s f := by
     intro f
     have hpt : ∀ o1 ∈ support run, plwU K F_arm o1.2 f ≤
@@ -2419,30 +2524,28 @@ theorem psiU_sign (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
               unfold coinRiskF; rw [offSum_after K.tg K.initial model m budget s Ms L o1 ho1 r]
             have hnear_le : nearFutRisk K data wbar Fail o1.2 (addMsg Ms m) (L ++ [⟨m, r⟩])
                   (discAfter K.p data m s d o1) y ≤
-                ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) + NF o1 := by
+                ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) + NF o1 := by
               unfold nearFutRisk potG coreG
               simp only [false_or, hLn, ite_false, List.map_nil, List.sum_nil, zero_add]
               have hlen_eq : signatureLimit - (L ++ [(⟨m, r⟩ : (_ : Message) × Option Signature)]).length = n := by simp [hn]
               rw [hlen_eq, hNF]
               have hpost := post_term_leO K.tg K.initial model K.p data wbar Fail m hw
-                (excessW_props witnessNearU_props ENNReal.zero_ne_top) hparse (hfail m) budget s Ms L d hprep
+                (excessW_props witness_wprops ENNReal.zero_ne_top) hparse (hfail m) budget s Ms L d hprep
                 o1 ho1 r hres (fun _ => False) (fun _ _ _ h => h) n (k := y) (k' := y) le_rfl
-              have hle1 : hValueG K.p data witnessNearU wbar 0 o1.2 (addMsg Ms m) (L ++ [⟨m, r⟩])
+              have hle1 : hValueG K.p data witness wbar 0 o1.2 (addMsg Ms m) (L ++ [⟨m, r⟩])
                     (discAfter K.p data m s d o1) n y ≤
-                  creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witnessNearU 0)
+                  creations Finset.univ landing (fun J => upperO K.p data wbar m s n d (excessW witness 0)
                     (restMsgs m L Ms) (fun _ => False) o1 J) y [] := hpost
-              calc ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                    ((y : ℝ≥0∞) * (hValueG K.p data witnessNearU wbar 0 o1.2 (addMsg Ms m) (L ++ [⟨m, r⟩])
-                      (discAfter K.p data m s d o1) n y + failMass Fail) + (n : ℝ≥0∞) * failMass Fail)
-                  ≤ ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                    ((y : ℝ≥0∞) * (creations Finset.univ landing (fun J => upperO K.p data wbar m s n d
-                      (excessW witnessNearU 0) (restMsgs m L Ms) (fun _ => False) o1 J) y [] + failMass Fail) +
-                      (n : ℝ≥0∞) * failMass Fail) := by gcongr
+              calc (y : ℝ≥0∞) * (hValueG K.p data witness wbar 0 o1.2 (addMsg Ms m) (L ++ [⟨m, r⟩])
+                      (discAfter K.p data m s d o1) n y + failMass Fail) + (n : ℝ≥0∞) * failMass Fail
+                  ≤ (y : ℝ≥0∞) * (creations Finset.univ landing (fun J => upperO K.p data wbar m s n d
+                      (excessW witness 0) (restMsgs m L Ms) (fun _ => False) o1 J) y [] + failMass Fail) +
+                      (n : ℝ≥0∞) * failMass Fail := by gcongr
                 _ = _ := by ring
             rw [hsig_eq, hcoin_eq, hCd]
             calc _ ≤ (n : ℝ≥0∞) * (idxRate + failMass Fail) +
                   (((restMsgs m L Ms).map fun m' => offMass K.p data s m').sum + (y : ℝ≥0∞) * rateS) +
-                  (((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
+                  (((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
                     NF o1) + (y : ℝ≥0∞) * ν + plwU K F_arm o1.2 f := by gcongr
               _ = _ := by ring
         · rw [ite_eq_right hrec']; exact bot_le
@@ -2486,8 +2589,7 @@ theorem psiU_sign (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
             rw [mul_comm (K.cw s f)]
             refine mul_le_mul_left (gU_mono P L d R (min_le_min le_rfl ?_) f) _
             have hZ_sum : (∑' o1, Pr{let x ← run}[x = o1] * (NF o1 + plwU K F_arm o1.2 f)) ≤
-                ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) *
-                  hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y) + plwU K F_arm s f := by
+                (y : ℝ≥0∞) * hValueG K.p data witness wbar 0 s Ms L d (n + 1) y + plwU K F_arm s f := by
               simp_rw [mul_add]; rw [tsum_add]
               exact add_le_add hNF_mean (hplw_mean f)
             have hsig_split : (idxRate + failMass Fail) + (n : ℝ≥0∞) * (idxRate + failMass Fail) = sigIdxRisk Fail L := by
@@ -2496,35 +2598,29 @@ theorem psiU_sign (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
                 (((restMsgs m L Ms).map fun m' => offMass K.p data s m').sum + (y : ℝ≥0∞) * rateS) =
                 coinRiskF K data s Ms L y := by
               unfold coinRiskF; rw [offSum_split hM hm]; ring
-            have hnear_eq : ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                  ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
-                ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-                  ((y : ℝ≥0∞) * hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y) ≤
+            have hnear_eq : ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
+                (y : ℝ≥0∞) * hValueG K.p data witness wbar 0 s Ms L d (n + 1) y ≤
                 nearFutRisk K data wbar Fail s Ms L d y := by
               unfold nearFutRisk potG coreG
               simp only [false_or, hL, ite_false, List.map_nil, List.sum_nil, zero_add, hn1]
-              rw [← mul_add]
-              refine mul_le_mul_right ?_ _
               push_cast
               calc ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
-                    (y : ℝ≥0∞) * hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y
-                  = (y : ℝ≥0∞) * (hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y + failMass Fail) +
+                    (y : ℝ≥0∞) * hValueG K.p data witness wbar 0 s Ms L d (n + 1) y
+                  = (y : ℝ≥0∞) * (hValueG K.p data witness wbar 0 s Ms L d (n + 1) y + failMass Fail) +
                       (n : ℝ≥0∞) * failMass Fail := by ring
-                _ ≤ (y : ℝ≥0∞) * (hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y + failMass Fail) +
+                _ ≤ (y : ℝ≥0∞) * (hValueG K.p data witness wbar 0 s Ms L d (n + 1) y + failMass Fail) +
                       ((n : ℝ≥0∞) + 1) * failMass Fail := by gcongr; exact le_self_add
             unfold baseCoefU
             calc idxRate + failMass Fail + offMass K.p data s m + Cd +
                   ∑' o1, Pr{let x ← run}[x = o1] * (NF o1 + plwU K F_arm o1.2 f)
                 ≤ idxRate + failMass Fail + offMass K.p data s m + Cd +
-                  (((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) *
-                    hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y) + plwU K F_arm s f) :=
+                  ((y : ℝ≥0∞) * hValueG K.p data witness wbar 0 s Ms L d (n + 1) y + plwU K F_arm s f) :=
                   add_le_add le_rfl hZ_sum
               _ = ((idxRate + failMass Fail) + (n : ℝ≥0∞) * (idxRate + failMass Fail)) +
                   (offMass K.p data s m + (((restMsgs m L Ms).map fun m' => offMass K.p data s m').sum +
                     (y : ℝ≥0∞) * rateS)) +
-                  (((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
-                    ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((y : ℝ≥0∞) *
-                      hValueG K.p data witnessNearU wbar 0 s Ms L d (n + 1) y)) +
+                  (((y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail) +
+                    (y : ℝ≥0∞) * hValueG K.p data witness wbar 0 s Ms L d (n + 1) y) +
                   (y : ℝ≥0∞) * ν + plwU K F_arm s f := by rw [hCd]; ring
               _ ≤ sigIdxRisk Fail L + coinRiskF K data s Ms L y + nearFutRisk K data wbar Fail s Ms L d y +
                   (y : ℝ≥0∞) * ν + plwU K F_arm s f := by

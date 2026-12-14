@@ -74,7 +74,7 @@ theorem hashCalls_forsOpen_exact (f : QueryImpl HashSpec Id) (parameter : Public
   simp only [Seeded.forsOpen, hashCalls_sequenceFin, hashCalls_treeOpen_exact, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
-/-- The published values of a WOTS+C signature cost one derivation and `T = 340` chain steps: 341 calls. -/
+/-- The published values of a WOTS+C signature cost one derivation and `T = 375` chain steps: 376 calls. -/
 def publishedCost : Nat := 1 + targetSum
 
 theorem hashCalls_published_values (f : QueryImpl HashSpec Id) (parameter : PublicParameter)

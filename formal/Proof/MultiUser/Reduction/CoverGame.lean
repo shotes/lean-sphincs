@@ -25,12 +25,12 @@ The potential `coverPot qH r` of a state of the game:
   asked for more than `r` messages (`finalL`);
 * what a signature can lose when its randomizers meet touched points (`pullSum`): for every
   touched point whose request was not answered and whose user was asked for at most `r` messages,
-  `pullRate` when the walk ends at it and `2^-144` when it passes it; and `hashCost = 2 / 2^144`
+  `pullRate` when the walk ends at it and `2^-160` when it passes it; and `hashCost = 2 / 2^160`
   for every hash call that is left.
 
 A hash call within the budget does not raise the potential in expectation (`coverPot_hash_le`); the
 potential is at least 1 when the digest of the forgery is covered (`one_le_coverPot`); it starts at
-most at `qH · coverMax + qH · 2 / 2^144` (`coverPot_start`).
+most at `qH · coverMax + qH · 2 / 2^160` (`coverPot_start`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -216,8 +216,8 @@ noncomputable def pullSum (r : ℕ) (pk : Fin N → PublicKey) (g : GameState N)
     (ℓ : D → Option Rng) : ℝ≥0∞ :=
   ∑ π : Pt N, pullTerm r pk g ℓ π
 
-/-- What a hash call that is left can add to the cost of the points: `2 / 2^144`. -/
-noncomputable def hashCost : ℝ≥0∞ := 2 / 2 ^ 144
+/-- What a hash call that is left can add to the cost of the points: `2 / 2^160`. -/
+noncomputable def hashCost : ℝ≥0∞ := 2 / 2 ^ 160
 
 /-- **The potential of the covered digests, with the touched points.** -/
 noncomputable def coverPot (V : SimView N σ) (pk : Fin N → PublicKey) (qH r : ℕ)
@@ -272,7 +272,7 @@ theorem pullSum_le_add {r : ℕ} {g g' : GameState N} {ℓ ℓ' : D → Option R
 
 /-- What a new answer to the digest call of a point can add to the cost of the point. -/
 noncomputable def pullStep (y : Rng) : ℝ≥0∞ :=
-  if Landed (blockIndex y.1) then pullRate else 1 / 2 ^ 144
+  if Landed (blockIndex y.1) then pullRate else 1 / 2 ^ 160
 
 /-- **A new answer to the digest call of a point** changes the cost of this point only. -/
 theorem pullSum_update_le (hpk : Function.Injective pk) (r : ℕ) (g : GameState N)
@@ -294,7 +294,7 @@ theorem pullSum_update_le (hpk : Function.Injective pk) (r : ℕ) (g : GameState
 /-- **A new answer costs at most `hashCost` on the average.** -/
 theorem average_pullStep_le : average (fun y : Rng => pullStep y) ≤ hashCost := by
   have hsplit : ∀ y : Rng, pullStep y ≤
-      pullRate * (if Landed (blockIndex y.1) then (1 : ℝ≥0∞) else 0) + 1 / 2 ^ 144 := by
+      pullRate * (if Landed (blockIndex y.1) then (1 : ℝ≥0∞) else 0) + 1 / 2 ^ 160 := by
     intro y
     unfold pullStep
     split_ifs

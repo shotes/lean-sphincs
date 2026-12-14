@@ -16,26 +16,26 @@ and on bytes; `Proof/Spec/` bridges the two.
 The scheme over its two hashes, Keccak-256 and SHAKE256 read as an extendable-output function.
 `Concrete` is the verifier; `Seeded` is key generation and signing from the seed `S`.
 
-Notation: `n = hashBytes = 18`; `h = totalHeight`, the index bits, in `d = numLayers` layers numbered
+Notation: `n = hashBytes = 20`; `h = totalHeight`, the index bits, in `d = numLayers` layers numbered
 from the top; `b`, the height of the kept subtree of the top layer; `r = subtreeHeight`, the index
-bits of the kept instances (`idx < 2^r`); `k` FORS trees of height `a`; `v = 36` chains of length
-`w = 16` (4 bits per digit) with digit sum `T = 340`.
+bits of the kept instances (`idx < 2^r`); `k` FORS trees of height `a`; `v = 40` chains of length
+`w = 16` (4 bits per digit) with digit sum `T = 375`.
 
 * Tweakable hash: the first `n` bytes of `Keccak256(P ‖ ADRS ‖ payload)`.
 * Address `ADRS`, 22 bytes, every field big-endian (FIPS 205's compressed address): layer counted
   from the bottom (1 byte) ‖ tree (8) ‖ type (1) ‖ key pair (4) ‖ `word2` (4) ‖ `word3` (4). Types:
   `WOTS_HASH = 0`, `WOTS_PK = 1`, `TREE = 2`, `FORS_TREE = 3`, `FORS_ROOTS = 4`, `WOTS_PRF = 5`,
   `FORS_PRF = 6`, `WOTS_ENC = 7`, `SURROGATE = 8`, `KEYS = 9`.
-* Message frame: `M' = 0x00 ‖ 0x28 ‖ ctx ‖ m`, 78 bytes: the 40-byte context `messageContext` and
-  the 36-byte message.
-* Digest: the first `DIGEST_BYTES` bytes of `Keccak256(R ‖ P ‖ root ‖ M')` (132 bytes), in FIPS 205's
+* Message frame: `M' = 0x00 ‖ 0x12 ‖ ctx ‖ m`, 60 bytes: the 18-byte context `messageContext` and
+  the 40-byte message.
+* Digest: the first `DIGEST_BYTES` bytes of `Keccak256(R ‖ P ‖ root ‖ M')` (120 bytes), in FIPS 205's
   order: the `k` leaf indices of `a` bits, most significant bit first, then the tree and the leaf of
   the bottom layer, big-endian.
-* Randomizer: `R0` is the first `n` bytes of `Keccak256(SK.prf ‖ P ‖ M')` (128 bytes); the signer
+* Randomizer: `R0` is the first `n` bytes of `Keccak256(SK.prf ‖ P ‖ M')` (112 bytes); the signer
   tries `R0, R0 + 1, …` until the index is a kept instance.
-* Secrets: `SHAKE256(P ‖ ADRS ‖ S)` (72 bytes), one call per WOTS+C key (`n v` bytes: chain `c` starts
+* Secrets: `SHAKE256(P ‖ ADRS ‖ S)` (74 bytes), one call per WOTS+C key (`n v` bytes: chain `c` starts
   at bytes `n c .. n c + n - 1`), one per FORS tree (`n 2^a` bytes), one for the surrogates of a pruned
-  top layer. Key derivation: `SHAKE256(T ‖ ADRS ‖ S)` read to 50 bytes, `P` then the 32-byte `SK.prf`.
+  top layer. Key derivation: `SHAKE256(T ‖ ADRS ‖ S)` read to 52 bytes, `P` then the 32-byte `SK.prf`.
   The seed enters SHAKE256 only, and the verifier calls Keccak-256 only.
 * Signature: `R`, then per FORS tree the secret and its `a` auth nodes, then per layer from the bottom
   up the counter (4 bytes), the `v` chain values and the path.
@@ -48,7 +48,7 @@ namespace leanSphincs
 /-! ## Parameters and types -/
 
 def hashOutputBits : Nat := 256
-def messageBits : Nat := 288
+def messageBits : Nat := 320
 def counterBits : Nat := 32
 /-- Randomizers tried per signature. -/
 def digestAttemptLimit : Nat := 2 ^ 32
@@ -69,16 +69,16 @@ class Params where
   lowerHeight : Nat
   subtreeHeight : Nat
   signatureLimit : Nat
-  /-- `n`, the bytes of a hash value: the first 18 of the 32 bytes of a hash output. -/
+  /-- `n`, the bytes of a hash value: the first 20 of the 32 bytes of a hash output. -/
   hashBytes : Nat
   /-- The bits of a WOTS+C digit, 4: a chain has `w = 16` positions. -/
   winternitzBits : Nat
-  /-- `v`, the chains of a WOTS+C key: 36 digits of 4 bits, the 144 bits of a hash value. -/
+  /-- `v`, the chains of a WOTS+C key: 40 digits of 4 bits, the 160 bits of a hash value. -/
   numChains : Nat
   /-- `T`, the digit sum of a WOTS+C codeword. -/
   targetSum : Nat
   /-- The hash size and the WOTS+C code. -/
-  code : hashBytes = 18 ∧ winternitzBits = 4 ∧ numChains = 36 ∧ targetSum = 340
+  code : hashBytes = 20 ∧ winternitzBits = 4 ∧ numChains = 40 ∧ targetSum = 375
   numLayers_pos : 0 < numLayers
   lowerHeight_ge : 5 ≤ lowerHeight
   /-- The top layer is at least as tall as the others. -/
@@ -105,12 +105,13 @@ export Params (totalHeight numLayers forsTrees forsHeight lowerHeight subtreeHei
 
 /-- The keys of the library: `H` index bits in `lay` layers, the layers below the top of height
 `low`; key generation keeps the first subtree of height `b` of the top layer; FORS with `k` trees of
-height `a`; at most `N` signatures. `Statements/Security.lean` uses `H = 28`, `lay = 3`, `low = 5`,
-`k = 16`, `a = 10`, with `b = 10` (standard users) or `b = 18` (automated users). -/
+height `a`; at most `N` signatures. `Statements/Security.lean` uses `H = 30`, `lay = 3`, `low = 5`,
+`k = 17`, `a = 10`, with `b = 10` (standard users) or `b = 20` (automated users). -/
 abbrev Params.hyper18 (H lay low b k a N : Nat) (hlay : 0 < lay := by decide)
     (hlow : 5 ≤ low := by decide) (hle : low * lay ≤ H := by decide) (hH : H ≤ 34 := by decide)
     (htop : H ≤ 32 + low * (lay - 1) := by decide)
-    (hb : low * (lay - 1) + b ≤ H := by decide) (hk : 0 < k := by decide) (hk' : k ≤ 32 := by decide)
+    (hb : low * (lay - 1) + b ≤ H := by decide) (hk : 0 < k := by decide)
+    (hk' : k ≤ 32 := by decide)
     (ha : 2 ≤ a := by decide) (ha' : a ≤ 13 := by decide) (hka : k * a ≤ 208 := by decide) :
     Params where
   totalHeight := H
@@ -120,10 +121,10 @@ abbrev Params.hyper18 (H lay low b k a N : Nat) (hlay : 0 < lay := by decide)
   lowerHeight := low
   subtreeHeight := low * (lay - 1) + b
   signatureLimit := N
-  hashBytes := 18
+  hashBytes := 20
   winternitzBits := 4
-  numChains := 36
-  targetSum := 340
+  numChains := 40
+  targetSum := 375
   code := ⟨rfl, rfl, rfl, rfl⟩
   numLayers_pos := hlay
   lowerHeight_ge := hlow
@@ -140,13 +141,13 @@ abbrev Params.hyper18 (H lay low b k a N : Nat) (hlay : 0 < lay := by decide)
 
 variable [Params]
 
-/-- `8 n = 144`, the bits of a hash value. -/
+/-- `8 n = 160`, the bits of a hash value. -/
 def digestBits : Nat := 8 * hashBytes
 
 /-- The public parameter `P` has the size of a hash value. -/
 def publicParameterBits : Nat := digestBits
 
-/-- The bytes of the longest read of a SHAKE256 call, `n · max(v, 2^a)`: 18,432. -/
+/-- The bytes of the longest read of a SHAKE256 call, `n · max(v, 2^a)`: 20,480. -/
 def shakeBytes : Nat := hashBytes * max numChains (2 ^ forsHeight)
 
 /-- The bits of an answer of the SHAKE256 oracle. -/
@@ -221,8 +222,8 @@ inductive ShakeRead where
   | surrogates
 deriving DecidableEq
 
-/-- The bytes read: `n + 32` (50), `n v` (648), `n 2^a` (18,432) and `n (h - r)`, one hash value per
-level of the top layer above its kept part (144 for the standard users, none for the automated users). -/
+/-- The bytes read: `n + 32` (52), `n v` (800), `n 2^a` (20,480) and `n (h - r)`, one hash value per
+level of the top layer above its kept part (160 for the standard users, none for the automated users). -/
 def ShakeRead.bytes : ShakeRead → Nat
   | .keys => hashBytes + 32
   | .chains => hashBytes * numChains
@@ -236,7 +237,7 @@ def ShakeRead.blocks (read : ShakeRead) : Nat := (read.bytes - 1) / 136 + 1
 /-! ### The message digest
 
 The first `DIGEST_BYTES = MD + TB + LB ≤ 32` bytes of the digest call, in FIPS 205's order: `MD` bytes
-of FORS leaf indices, `TB` bytes of the bottom layer's tree, `LB` bytes of its leaf (20, 3 and 1 for
+of FORS leaf indices, `TB` bytes of the bottom layer's tree, `LB` bytes of its leaf (22, 3 and 1 for
 the keys of `Statements/Security.lean`). -/
 
 /-- `h_bottom`, the height of the bottom layer. -/
@@ -295,7 +296,7 @@ structure TreeOpening where
 deriving DecidableEq
 
 /-- A signature: the randomizer, the `k` FORS openings, and per layer the WOTS+C signature and the
-path. `n + n k (a + 1) + (4 + n v) d + n h` bytes: 5,646 for the keys of `Statements/Security.lean`. -/
+path. `n + n k (a + 1) + (4 + n v) d + n h` bytes: 6,772 for the keys of `Statements/Security.lean`. -/
 structure Signature where
   randomness : Randomness
   fors : FTree → TreeOpening
@@ -417,23 +418,22 @@ def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
 context. -/
 def seedTag : HashInput := [108, 101, 97, 110, 83, 80, 72, 73, 78, 67, 83]
 
-/-- The context of a message: the 40 ASCII bytes of `leanSPHINCS:n18:h5.5.18:k16a10w16v36T340`. -/
+/-- The context of a message: the 18 ASCII bytes of `leanSPHINCS:160-v1`. -/
 def messageContext : HashInput :=
-  seedTag ++ [58, 110, 49, 56, 58, 104, 53, 46, 53, 46, 49, 56, 58, 107, 49, 54, 97, 49, 48,
-    119, 49, 54, 118, 51, 54, 84, 51, 52, 48]
+  seedTag ++ [58, 49, 54, 48, 45, 118, 49]
 
-/-- `M' = 0x00 ‖ 0x28 ‖ ctx ‖ m`, FIPS 205's framing of the message under the context:
-2 + 40 + 36 = 78 bytes. -/
+/-- `M' = 0x00 ‖ 0x12 ‖ ctx ‖ m`, FIPS 205's framing of the message under the context:
+2 + 18 + 40 = 60 bytes. -/
 def framedMessage (message : Message) : HashInput :=
-  [0, 40] ++ messageContext ++ bytesLE 36 message
+  [0, 18] ++ messageContext ++ bytesLE 40 message
 
-/-- `SK.prf ‖ P ‖ M'`, 128 bytes: the input of the randomizer (FIPS 205's `PRF_msg` with
+/-- `SK.prf ‖ P ‖ M'`, 112 bytes: the input of the randomizer (FIPS 205's `PRF_msg` with
 `opt_rand = P`). -/
 def randomizerHashInput (prf : HashOutput) (parameter : PublicParameter)
     (message : Message) : HashInput :=
   bytesLE 32 prf ++ bytesLE hashBytes parameter ++ framedMessage message
 
-/-- `R ‖ P ‖ root ‖ M'`, 132 bytes: the input of the digest (FIPS 205's `H_msg`). `R` is serialized
+/-- `R ‖ P ‖ root ‖ M'`, 120 bytes: the input of the digest (FIPS 205's `H_msg`). `R` is serialized
 most significant byte first. -/
 def messageDigestInput (parameter : PublicParameter) (root : Digest) (message : Message)
     (randomness : Randomness) : HashInput :=
@@ -457,14 +457,14 @@ def keygenDomainFields : KeygenDomain → TweakFields
   | .surrogates => treeFields 8 topLayer ⟨0, Nat.two_pow_pos _⟩ 0 0 0
   | .keys => globalFields 9 0 0
 
-/-- `P ‖ ADRS ‖ S`, 72 bytes: the input of a derivation (FIPS 205's `PRF`). -/
+/-- `P ‖ ADRS ‖ S`, 74 bytes: the input of a derivation (FIPS 205's `PRF`). -/
 def keygenHashInput (parameter : PublicParameter) (domain : KeygenDomain)
     (seed : MasterSeed) : HashInput :=
   bytesLE hashBytes parameter ++ fieldBytes (keygenDomainFields domain) ++ bytesLE 32 seed
 
 /-! ### The target-sum code
 
-The `v = 36` digits of 4 bits are the first 144 bits of the 32-byte output of the encoding hash, the
+The `v = 40` digits of 4 bits are the first 160 bits of the 32-byte output of the encoding hash, the
 most significant digit first. A codeword has digit sum `T`. -/
 
 namespace TargetSum
@@ -806,13 +806,13 @@ def deriveSecrets {m : Type → Type} [HasQuery ShakeCallSpec m] (read : ShakeRe
     (parameter : PublicParameter) (domain : KeygenDomain) (seed : MasterSeed) : m ShakeOutput :=
   HasQuery.query (spec := ShakeCallSpec) (m := m) (keygenHashInput parameter domain seed, read)
 
-/-- `T`, in the place of `P` in the key derivation: the 11 bytes of `leanSPHINCS`, six zero bytes,
-then the byte `b = keptHeight topLayer` (10 or 18). From one seed, keys that keep different subtrees
+/-- `T`, in the place of `P` in the key derivation: the 11 bytes of `leanSPHINCS`, eight zero bytes,
+then the byte `b = keptHeight topLayer` (10 or 20). From one seed, keys that keep different subtrees
 derive different `P`, `SK.prf` and secrets. -/
 def keyTag : PublicParameter :=
-  BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 136 * keptHeight topLayer)
+  BitVec.ofNat publicParameterBits (0x53434e494850536e61656c + 2 ^ 152 * keptHeight topLayer)
 
-/-- The key derivation: `SHAKE256(T ‖ ADRS ‖ S)` at `KEYS = 9`, read to 50 bytes. -/
+/-- The key derivation: `SHAKE256(T ‖ ADRS ‖ S)` at `KEYS = 9`, read to 52 bytes. -/
 def deriveKeys {m : Type → Type} [HasQuery ShakeCallSpec m] (seed : MasterSeed) : m ShakeOutput :=
   deriveSecrets .keys keyTag .keys seed
 

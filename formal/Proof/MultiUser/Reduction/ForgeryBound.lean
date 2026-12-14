@@ -13,8 +13,8 @@ whose keys have at most `hashes` hashes, for `qH` hash calls (the adversary's ow
 verification of its forgery), when the largest covered fraction among the `N` users is at most `c`.
 It grows in each argument (`forgeryBound_mono`).
 
-The constant `6 / 2^144` is paid per hash call even for one user, so the bound per hash call is at
-least `6 / 2^144 ≈ 2^-141.4`, whatever `c` is.
+The constant `6 / 2^160` is paid per hash call even for one user, so the bound per hash call is at
+least `6 / 2^160 ≈ 2^-157.4`, whatever `c` is.
 -/
 
 open scoped ENNReal
@@ -24,14 +24,14 @@ namespace leanSphincs.MultiUser.Core
 /-- The bound among `N` users with `qH` hash calls, for keys with at most `hashes` hashes and a
 largest covered fraction at most `c`:
 
-* `qH · (c + 6 / 2^144 + 2 N / 2^256)`: per hash call, the largest covered fraction, `6 / 2^144`
-  for the events on the 144-bit parts of the answers (randomizer walk, flag, encoding collision,
-  guesses of hidden 144-bit values), and `2 N / 2^256` for guesses of the 256-bit seeds;
-* `N (N - 1) / 2 · (1 / 2^256 + (2 hashes + 1 + 4 qH) / 2^288)`: per pair of users, equal seeds,
-  and equal 144-bit parameters together with an equal second value. -/
+* `qH · (c + 6 / 2^160 + 2 N / 2^256)`: per hash call, the largest covered fraction, `6 / 2^160`
+  for the events on the 160-bit parts of the answers (randomizer walk, flag, encoding collision,
+  guesses of hidden 160-bit values), and `2 N / 2^256` for guesses of the 256-bit seeds;
+* `N (N - 1) / 2 · (1 / 2^256 + (2 hashes + 1 + 4 qH) / 2^320)`: per pair of users, equal seeds,
+  and equal 160-bit parameters together with an equal second value. -/
 noncomputable def forgeryBound (N qH hashes : ℕ) (c : ℝ≥0∞) : ℝ≥0∞ :=
-  qH * (c + 6 / 2 ^ 144 + 2 * N / 2 ^ 256) +
-    (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (2 * hashes + 1 + 4 * qH) / 2 ^ 288)
+  qH * (c + 6 / 2 ^ 160 + 2 * N / 2 ^ 256) +
+    (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (2 * hashes + 1 + 4 * qH) / 2 ^ 320)
 
 /-- `forgeryBound` grows in each of its arguments. -/
 theorem forgeryBound_mono {N N' qH qH' hashes hashes' : ℕ} {c c' : ℝ≥0∞} (hN : N ≤ N')

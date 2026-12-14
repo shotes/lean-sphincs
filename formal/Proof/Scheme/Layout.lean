@@ -77,7 +77,7 @@ theorem layerUp_bijective : Function.Bijective fun k : Fin numLayers => layerUp 
   exact Fin.ext (by omega)
 
 /-- Every signature, malformed or not, serializes to `n + n k (a + 1) + (4 + n v) d + n h` bytes
-(`d` layers): 5,646. -/
+(`d` layers): 6,772. -/
 theorem signature_size (signature : Signature) :
     (serializeSignature signature).length =
       hashBytes + hashBytes * forsTrees * (forsHeight + 1) + (4 + hashBytes * numChains) * numLayers +

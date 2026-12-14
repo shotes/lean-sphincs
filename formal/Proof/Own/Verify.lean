@@ -9,7 +9,7 @@ public import Proof.Transfer.CostCombinators
 
 /-! The hash calls of one verification, on every path (`verify_hashBound`): the digest calls, per FORS tree the
 leaf and `forsHeight` nodes, the hash of the roots, per layer the encoding, the chain steps and the leaf, and one
-node per level of the hypertree. A rejected signature makes no more. It is 812 at the two keys. -/
+node per level of the hypertree. A rejected signature makes no more. It is 900 at the two keys. -/
 
 open OracleComp OracleSpec
 open leanSphincs.Transfer (isWeightBound_query)
@@ -219,11 +219,11 @@ theorem verify_hashBound (pk : PublicKey) (message : Message) (signature : Signa
   refine (HashBound.verifyLayers _ _ _ _ _).bind (b := 0) (fun value => ?_) (Nat.add_zero _).le
   cases value <;> exact hashBound_pure _ _
 
-/-- With 28 index bits in 3 layers and FORS of 16 trees of height 10, a verification makes 812 hash calls:
-`1 + 16 · 11 + 1 + 3 · (2 + 200) + 28`. -/
-theorem verifierHashCalls_h28 (hH : totalHeight = 28) (hd : numLayers = 3) (hk : forsTrees = 16)
-    (ha : forsHeight = 10) : verifierHashCalls = 812 := by
+/-- With 30 index bits in 3 layers and FORS of 17 trees of height 10, a verification makes 900 hash calls:
+`1 + 17 · 11 + 1 + 3 · (2 + 225) + 30`. -/
+theorem verifierHashCalls_h30 (hH : totalHeight = 30) (hd : numLayers = 3) (hk : forsTrees = 17)
+    (ha : forsHeight = 10) : verifierHashCalls = 900 := by
   rw [verifierHashCalls, Configurations.digestCalls_of 1 hH hk ha (by intro B _ _; omega), hH, hd, hk, ha,
-    Configurations.verifierChainSteps_of_340]
+    Configurations.verifierChainSteps_of_375]
 
 end leanSphincs.Security

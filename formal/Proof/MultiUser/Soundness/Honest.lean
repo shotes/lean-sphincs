@@ -61,7 +61,7 @@ theorem orderedPayload_length (bit : Bool) (current sibling : Digest) :
   split <;> exact Short.nodePayload_length _ _
 
 /-- A word of the target-sum code has a digit below the top of its chain: the digits sum to
-`340 < 36 · 15`. -/
+`375 < 40 · 15`. -/
 theorem exists_digit_lt {word : Encoding} (hword : TargetSum.Valid word) :
     ∃ chainIdx, (word chainIdx).val < chainLength - 1 := by
   by_contra hcon

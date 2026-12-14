@@ -86,7 +86,7 @@ theorem verify_forsPkFromSig (hH : H.Sized) (P : Bytes) (tree leaf : ℕ) (indic
 theorem verify_wotsPkFromSig (hH : H.Sized) (P : Bytes) (l t leaf : ℕ) (M sig : Bytes)
     (hP : P.length = N) (hM : M.length = N) (hs : sig.length = 4 + V * N) :
     (∀ pk, (Gen.wotsPkFromSig (counted H) P l t leaf M sig).1 = some pk → pk.length = N) ∧
-      (Gen.wotsPkFromSig (counted H) P l t leaf M sig).2 ≤ 1 + (V * (W - 1) - T) + 6 := by
+      (Gen.wotsPkFromSig (counted H) P l t leaf M sig).2 ≤ 1 + (V * (W - 1) - T) + 7 := by
   unfold Gen.wotsPkFromSig
   simp only [Counted.bind_fst, Counted.bind_snd]
   rw [digits_calls H P l t leaf M (sig.take 4) hP hM (by rw [List.length_take, hs]; decide)]
@@ -118,7 +118,7 @@ theorem verify_wotsPkFromSig (hH : H.Sized) (P : Bytes) (l t leaf : ℕ) (M sig 
         1 + (((chunks (sig.drop 4) N).zipIdx.mapM f).2 +
           (Gen.th (counted H) P (adrs l t WOTS_PK leaf)
             ((chunks (sig.drop 4) N).zipIdx.mapM f).1.flatten).2) ≤
-          1 + (V * (W - 1) - T) + 6 := fun f hf ↦ by
+          1 + (V * (W - 1) - T) + 7 := fun f hf ↦ by
     refine ⟨fun pk h ↦ (by cases h; exact th_length H hH _ _ _), ?_⟩
     have hsub := verify_sum_sub x hx
     rw [Counted.mapM_zipIdx_snd f (fun i ↦ 15 - x.getD i 0) _ (fun a ha i ↦ (hf a ha i).2), th_snd,
@@ -126,10 +126,10 @@ theorem verify_wotsPkFromSig (hH : H.Sized) (P : Bytes) (l t leaf : ℕ) (M sig 
       verify_mapM_flatten f _ (fun p hp ↦ (hf p.1 (List.fst_mem_of_mem_zipIdx hp) p.2).1),
       List.length_zipIdx, hcl, ← hxl]
     rw [hxl, hsum'] at hsub
-    have e1 : V * (W - 1) - T = 200 := by decide
-    have e2 : (N + 22 + V * N) / 136 + 1 = 6 := by decide
-    have e3 : V * 15 = 540 := by decide
-    have e4 : T = 340 := by decide
+    have e1 : V * (W - 1) - T = 225 := by decide
+    have e2 : (N + 22 + V * N) / 136 + 1 = 7 := by decide
+    have e3 : V * 15 = 600 := by decide
+    have e4 : T = 375 := by decide
     rw [hxl, e1, e2]
     omega
   refine key _ ?_
@@ -142,7 +142,7 @@ theorem verify_wotsPkFromSig (hH : H.Sized) (P : Bytes) (l t leaf : ℕ) (M sig 
 theorem verify_verifyLayer (hH : H.Sized) (P : Bytes) (index layer : ℕ) (M sig : Bytes) (n : ℕ)
     (hP : P.length = N) (hM : M.length = N) (hs : sig.length = 4 + V * N + n * N) :
     (∀ r, (Gen.verifyLayer (counted H) P index layer M sig).1 = some r → r.length = N) ∧
-      (Gen.verifyLayer (counted H) P index layer M sig).2 ≤ 1 + (V * (W - 1) - T) + 6 + n := by
+      (Gen.verifyLayer (counted H) P index layer M sig).2 ≤ 1 + (V * (W - 1) - T) + 7 + n := by
   unfold Gen.verifyLayer
   rcases position index layer with ⟨tree, leaf⟩
   simp only [Counted.bind_fst, Counted.bind_snd]
@@ -174,8 +174,8 @@ theorem verify_calls_le (H : Hashes Id) (hH : H.Sized) (pk m sig : Bytes) :
   have hP : (pk.take N).length = N := by rw [List.length_take, hpk]; omega
   have hroot : (pk.drop N).length = N := by rw [List.length_drop, hpk]; omega
   have hR : (sig.take N).length = N := by rw [List.length_take, hsig]; decide
-  have hn : verifyCalls = 1 + ((K * (A + 1) + 3) + ((1 + (V * (W - 1) - T) + 6 + 5) +
-      ((1 + (V * (W - 1) - T) + 6 + 5) + ((1 + (V * (W - 1) - T) + 6 + 18) + 0)))) := by decide
+  have hn : verifyCalls = 1 + ((K * (A + 1) + 3) + ((1 + (V * (W - 1) - T) + 7 + 5) +
+      ((1 + (V * (W - 1) - T) + 7 + 5) + ((1 + (V * (W - 1) - T) + 7 + 20) + 0)))) := by decide
   rw [hn]
   refine verify_bind_le _ _ (fun d ↦ d.2.length = K) _ _
     (le_of_eq (digest_calls H _ _ _ _ hR hP hroot hm)) ?_ ?_
@@ -204,7 +204,7 @@ theorem verify_calls_le (H : Hashes Id) (hH : H.Sized) (pk m sig : Bytes) :
   rintro (_ | M2) hM2
   · exact Nat.zero_le _
   obtain ⟨hc1, hc2⟩ := verify_verifyLayer H hH (pk.take N) index 2 M2
-    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 5 * N)).drop (4 + V * N + 5 * N)) 18 hP
+    (((sig.drop (N + K * (A + 1) * N)).drop (4 + V * N + 5 * N)).drop (4 + V * N + 5 * N)) 20 hP
     (hM2 M2 rfl) (by rw [List.length_drop, List.length_drop, List.length_drop, hsig]; decide)
   refine verify_bind_le _ _ (fun _ ↦ True) _ _ hc2 trivial ?_
   rintro (_ | M3) -

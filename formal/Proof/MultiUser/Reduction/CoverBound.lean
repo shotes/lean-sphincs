@@ -19,7 +19,7 @@ A signature does not raise the potential `coverPot` in expectation:
 So the potential bounds the probability that the digest of the forgery is covered, in the game
 against a simulator that satisfies `Laws` and `GameLaws` (`expectedValue_coverHit_le`):
 
-`Pr[CoverHit r] ≤ qH · coverMax forsCovers totalHeight subtreeHeight N r + qH · 2 / 2^144`.
+`Pr[CoverHit r] ≤ qH · coverMax forsCovers totalHeight subtreeHeight N r + qH · 2 / 2^160`.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -376,7 +376,7 @@ theorem expectedValue_coverStack_le (hL : Laws V impl pk J) (hpk : Function.Inje
       · exact coverPot_sign_exhausted_le hL hpk qH r hJ request (by omega)
 
 /-- **The digest of the forgery is covered with probability at most
-`qH · coverMax + qH · 2 / 2^144`**, in the game against a simulator that satisfies the laws, from
+`qH · coverMax + qH · 2 / 2^160`**, in the game against a simulator that satisfies the laws, from
 a state where the unified oracle was not asked. -/
 theorem expectedValue_coverHit_le (hL : Laws V impl pk J) (hpk : Function.Injective pk)
     {qH : ℕ} (r : ℕ) {I : GameState N × σ → Prop} (hG : GameLaws V impl pk J qH I) (A : Main N)

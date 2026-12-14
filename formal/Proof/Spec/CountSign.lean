@@ -11,7 +11,7 @@ calls plus one for each search attempt. -/
 namespace leanSphincs.Spec
 
 /-- The signer's fixed calls, as a number. -/
-theorem sign_signFixed : signFixed = 71293 := by decide
+theorem sign_signFixed : signFixed = 77807 := by decide
 
 /-- A bound on a counted bind, next to a bind of the same values that computes the attempts. -/
 theorem sign_bind {α β : Type} {x : Counted α} {y : Id α} {F : α → Counted β} {G : α → Id ℕ}
@@ -50,9 +50,9 @@ theorem sign_calls_le (H : Hashes Id) (hH : H.Sized) (sk : SecretKey) (hsk : sk.
     (m : Bytes) (hm : m.length = MSG_LEN) :
     (Gen.sign (counted H) sk m).run.2 ≤ signFixed + signTries H sk m := by
   have hfixed := sign_signFixed
-  have hfors : K * (136 + 2 ^ A + (2 ^ A - 1)) + 3 = 34931 := by decide
-  have htree : 32 * (5 + V * (W - 1) + 6) + 31 = 17663 := by decide
-  have hT : T = 340 := rfl
+  have hfors : K * (151 + 2 ^ A + (2 ^ A - 1)) + 3 = 37369 := by decide
+  have htree : 32 * (6 + V * (W - 1) + 7) + 31 = 19647 := by decide
+  have hT : T = 375 := rfl
   have hlen : (sk.prf ++ sk.P ++ FRAME ++ m).length / 136 + 1 = 1 := by
     simp only [List.length_append, hsk.prf, hsk.P, FRAME_length, hm, N, MSG_LEN]
   have hk := sameValue_keccak256 H (sk.prf ++ sk.P ++ FRAME ++ m)
@@ -102,7 +102,7 @@ theorem sign_calls_le (H : Hashes Id) (hH : H.Sized) (sk : SecretKey) (hsk : sk.
       next M fors hv =>
         rw [hv] at hM ⊢
         refine sign_bind (hl _ _ _) ?_
-        have h0 : (l index 0 M).2 ≤ lt index 0 M + (5 + T) + (32 * (5 + V * (W - 1) + 6) + 31) :=
+        have h0 : (l index 0 M).2 ≤ lt index 0 M + (6 + T) + (32 * (6 + V * (W - 1) + 7) + 31) :=
           hlc index 0 M hM
         rw [htree, hT] at h0
         split
@@ -111,14 +111,14 @@ theorem sign_calls_le (H : Hashes Id) (hH : H.Sized) (sk : SecretKey) (hsk : sk.
           have hM1 := hll index 0 M sig0 M1 hx0
           refine sign_bind (hl _ _ _) ?_
           have h1 : (l index 1 M1).2 ≤
-              lt index 1 M1 + (5 + T) + (32 * (5 + V * (W - 1) + 6) + 31) := hlc index 1 M1 hM1
+              lt index 1 M1 + (6 + T) + (32 * (6 + V * (W - 1) + 7) + 31) := hlc index 1 M1 hM1
           rw [htree, hT] at h1
           split
           next sig1 M2 hx1 =>
             rw [hx1]
             have hM2 := hll index 1 M1 sig1 M2 hx1
             refine sign_last ?_
-            have h2 : (l index 2 M2).2 ≤ lt index 2 M2 + (5 + T) := hlc index 2 M2 hM2
+            have h2 : (l index 2 M2).2 ≤ lt index 2 M2 + (6 + T) := hlc index 2 M2 hM2
             rw [hT] at h2
             split
             · exact sign_pure _ _ (by omega)

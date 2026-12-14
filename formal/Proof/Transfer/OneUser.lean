@@ -176,7 +176,7 @@ theorem runWithRandomPermutation_map {α β : Type} (f : α → β)
 bound `maxSignings` on the signing requests for the user of the forgery. -/
 theorem stronglyUnforgeable_one {maxSignings : ℕ} {mode : Finset QueryKind} {securityBits : ℕ}
     (h : SingleUser.StronglyUnforgeable scheme maxSignings mode securityBits) :
-    StronglyUnforgeable scheme 1 [({.signTarget}, maxSignings)] mode securityBits := by
+    StronglyUnforgeable scheme 1 maxSignings mode securityBits := by
   intro numUsers hlow hhigh q hq adversary
   obtain rfl : numUsers = 1 := le_antisymm hhigh hlow
   refine le_trans ?_ (h q hq (oneKeyAdversary adversary))
@@ -184,9 +184,7 @@ theorem stronglyUnforgeable_one {maxSignings : ℕ} {mode : Finset QueryKind} {s
   refine prEvent_mono_of_support _ _ _ fun r hr hwin ↦ ?_
   have hsign := sign_le_signTarget_of_mem_support scheme adversary r
     (support_simulateQ_run'_subset _ _ _ hr)
-  obtain ⟨hw, hwork, hbounds⟩ := hwin
-  have htarget := hbounds _ List.mem_cons_self
-  simp only [QueryCounts.work, Finset.sum_singleton] at htarget
+  obtain ⟨hw, hwork, htarget⟩ := hwin
   exact ⟨hw, hwork, hsign.trans htarget⟩
 
 end leanSphincs.Transfer

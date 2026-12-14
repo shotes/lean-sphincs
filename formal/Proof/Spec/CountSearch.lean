@@ -49,11 +49,11 @@ theorem wotsCounter_some (H : Hashes Id) (P : Bytes) (layer tree leaf : ℕ) (M 
     · simp only [hs, ↓reduceIte] at h
       exact ih _ _ _ h
 
-/-- A WOTS+C signature makes the calls of its search, 5 for its secrets and at most `T` chain steps. -/
+/-- A WOTS+C signature makes the calls of its search, 6 for its secrets and at most `T` chain steps. -/
 theorem wotsSign_calls_le (H : Hashes Id) (hH : H.Sized) (P S : Bytes) (layer tree leaf : ℕ)
     (M : Bytes) (hP : P.length = N) (hS : S.length = 32) (hM : M.length = N) :
     (Gen.wotsSign (counted H) P S layer tree leaf M).2 ≤
-      counterTries H P layer tree leaf M ATTEMPTS 0 + (5 + T) := by
+      counterTries H P layer tree leaf M ATTEMPTS 0 + (6 + T) := by
   unfold Gen.wotsSign
   have h1 := wotsCounter_calls H P layer tree leaf M hP hM ATTEMPTS 0
   have h2 := wotsCounter_some H P layer tree leaf M ATTEMPTS 0

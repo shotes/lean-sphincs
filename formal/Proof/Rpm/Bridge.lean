@@ -75,7 +75,7 @@ theorem bytesEquivBitVec_toNat (n : ℕ) (d : Vector UInt8 n) :
 theorem shakeBytes_pos : 0 < shakeBytes := by
   have hn := hashBytes_eq
   have hv := numChains_eq
-  have : 36 ≤ max numChains (2 ^ forsHeight) := by rw [hv]; exact le_max_left _ _
+  have : 40 ≤ max numChains (2 ^ forsHeight) := by rw [hv]; exact le_max_left _ _
   unfold shakeBytes
   rw [hn]
   omega

@@ -11,8 +11,8 @@ adversary for every number of users from 1 to `maxUsers`. The adversary asks for
 key of any user and wins with a new signature under the key of any user. The game returns whether the
 adversary wins and a count for each kind of work of the run (`QueryKind`). A counting mode is a set
 of kinds: the work of a run in that mode is the sum of its counts of these kinds. Security in a mode,
-under a list of bounds, bounds for every adversary the probability that it wins with work at most `q`
-in that mode and with work at most `b` in `m` for each pair `(m, b)` of the list.
+up to `maxSignings` signatures, bounds for every adversary the probability that it wins with work at
+most `q` in that mode and with at most `maxSignings` signing requests for the user of the forgery.
 -/
 
 @[expose] public section
@@ -44,9 +44,10 @@ abbrev QueryCounts := QueryKind → ℕ
 /-- The count `n` for `kind`, and zero for the other kinds. -/
 def QueryCounts.single (kind : QueryKind) (n : ℕ) : QueryCounts := Pi.single kind n
 
-/-- The work of a run in the counting mode `mode`: the sum of its counts of the kinds in `mode`. -/
-def QueryCounts.work (counts : QueryCounts) (mode : Finset QueryKind) : ℕ :=
-  ∑ kind ∈ mode, counts kind
+/-- The work of a run in the counting mode `countingMode`: the sum of its counts of the kinds in
+`countingMode`. -/
+def QueryCounts.work (counts : QueryCounts) (countingMode : Finset QueryKind) : ℕ :=
+  ∑ kind ∈ countingMode, counts kind
 
 variable {Seed PublicKey SecretKey Message Signature : Type}
 
@@ -133,29 +134,30 @@ noncomputable def forgeryGame [DecidableEq Message] [DecidableEq Signature] {num
       QueryCounts.single .verifier verifierCalls }
 
 /-- The probability that the adversary wins the game with work at most `q` in the counting mode
-`mode` and with work at most `b` in the counting mode `m` for each pair `(m, b)` in `bounds`, over
-the seeds, the adversary's coins and the random permutation. -/
+`countingMode` and with at most `maxSignings` signing requests for the user of the forgery, over the
+seeds, the adversary's coins and the random permutation. -/
 noncomputable def advantage [DecidableEq Message] [DecidableEq Signature] {numUsers : ℕ}
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
-    (bounds : List (Finset QueryKind × ℕ)) (mode : Finset QueryKind) (q : ℕ)
+    (maxSignings : ℕ) (countingMode : Finset QueryKind) (q : ℕ)
     (adversary : Adversary numUsers PublicKey Message Signature) : ℝ≥0∞ :=
   Pr{let result ← runWithRandomPermutation (forgeryGame scheme adversary)}[
-    result.won = true ∧ result.counts.work mode ≤ q ∧
-      ∀ bound ∈ bounds, result.counts.work bound.1 ≤ bound.2]
+    result.won = true ∧ result.counts.work countingMode ≤ q ∧
+      result.counts .signTarget ≤ maxSignings]
 
-/-- `securityBits` bits of SUF-CMA security for up to `maxUsers` users, under the bounds `bounds`, in
-the counting mode `mode`: for every number of users from 1 to `maxUsers`, every adversary and every
-`q ≥ 1`, the probability that the adversary wins with work at most `q` in `mode` and with work at
-most `b` in `m` for each pair `(m, b)` in `bounds` is at most `q · 2^-securityBits`. Work of a kind
-outside `mode` is not charged to `q`. With `maxUsers = 0` there is no number of users to bound, and
-every scheme satisfies the definition. -/
+/-- `securityBits` bits of SUF-CMA security for up to `maxUsers` users, up to `maxSignings`
+signatures of the user of the forgery, in the counting mode `countingMode`: for every number of
+users from 1 to `maxUsers`, every adversary and every `q ≥ 1`, the probability that the adversary
+wins with work at most `q` in `countingMode` and with at most `maxSignings` signing requests for the
+user of the forgery is at most `q · 2^-securityBits`. `maxSignings` does not limit the signing
+requests for the other users. Work of a kind outside `countingMode` is not charged to `q`. With
+`maxUsers = 0` there is no number of users to bound, and every scheme satisfies the definition. -/
 def StronglyUnforgeable [DecidableEq Message] [DecidableEq Signature]
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
-    (maxUsers : ℕ) (bounds : List (Finset QueryKind × ℕ)) (mode : Finset QueryKind)
+    (maxUsers : ℕ) (maxSignings : ℕ) (countingMode : Finset QueryKind)
     (securityBits : ℕ) : Prop :=
   ∀ numUsers : ℕ, 1 ≤ numUsers → numUsers ≤ maxUsers →
   ∀ q : ℕ, 1 ≤ q → ∀ adversary : Adversary numUsers PublicKey Message Signature,
-    advantage scheme bounds mode q adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
+    advantage scheme maxSignings countingMode q adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
 end leanSphincs.Model
 

@@ -39,7 +39,7 @@ def roundUp (q : ℚ) : ℕ × ℕ :=
   ((q.num.natAbs * 2 ^ e + q.den - 1) / q.den, e)
 
 /-- The table of the moments `m ℓ j` for `ℓ ≤ L` and `1 ≤ j ≤ P`, rounded up. No proof uses this
-function: the compiler evaluates it to write a table (`Parameters/Fors16x10.lean`), and the
+function: the compiler evaluates it to write a table (`Parameters/Fors17x10.lean`), and the
 kernel compares what it wrote with the moments. -/
 def roundedTable (m : ℕ → ℕ → ℚ) (L P : ℕ) : List (List (ℕ × ℕ)) :=
   (List.range (L + 1)).map fun ℓ => (List.range P).map fun j => roundUp (m ℓ (j + 1))

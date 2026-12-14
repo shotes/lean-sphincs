@@ -7,8 +7,8 @@ public import Proof.Scheme.Basic
 
 /-! The number of hash outputs that the target-sum code accepts. The counter search succeeds on an
 output whose `v` digits (4 bits each, the first `4 v` bits of the 32-byte output) sum to `T`: the
-coefficient of `z^340` in `(1 + z + ... + z^15)^36`, about `2^133.25` of the `2^144` words (one
-counter in 1,719), at least `2^(4 v - 15)`. The digits of an output determine its hash value, since
+coefficient of `z^375` in `(1 + z + ... + z^15)^40`, about `2^149.02` of the `2^160` words (one
+counter in 2,017), at least `2^(4 v - 15)`. The digits of an output determine its hash value, since
 `8 n ≤ 4 v`. -/
 
 open Finset
@@ -402,16 +402,16 @@ theorem truncateHash_of_decode {u : HashOutput} {x : Encoding} (h : decodeOutput
 
 /-! ### The digit order, pinned on values
 
-The first bytes `0xB1`, `0x40` give the digits 11, 1, 4, 0; byte 17, `0x5A`, the last two, 5 and 10. -/
+The first bytes `0xB1`, `0x40` give the digits 11, 1, 4, 0; byte 19, `0x5A`, the last two, 5 and 10. -/
 
 example :
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨0, by decide⟩).val = 11 ∧
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨1, by decide⟩).val = 1 ∧
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨2, by decide⟩).val = 4 ∧
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨3, by decide⟩).val = 0 ∧
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨33, by decide⟩).val = 0 ∧
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨34, by decide⟩).val = 5 ∧
-    (@outputEncoding (.hyper18 28 3 5 10 16 10 1) 0x5A00000000000000000000000000000040B1#256 ⟨35, by decide⟩).val = 10 := by
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨0, by decide⟩).val = 11 ∧
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨1, by decide⟩).val = 1 ∧
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨2, by decide⟩).val = 4 ∧
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨3, by decide⟩).val = 0 ∧
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨37, by decide⟩).val = 0 ∧
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨38, by decide⟩).val = 5 ∧
+    (@outputEncoding (.hyper18 30 3 5 10 17 10 1) 0x5A000000000000000000000000000000000040B1#256 ⟨39, by decide⟩).val = 10 := by
   decide +kernel
 
 theorem two_pow_le_card_accepting :
@@ -459,7 +459,7 @@ theorem encoding_antichain {x y : Encoding} (hx : Valid x) (hy : Valid y)
     Finset.sum_lt_sum (fun j _ => hle j) ⟨i, Finset.mem_univ i, hstrict⟩
   omega
 
-/-- The chain steps of a verifier, `v (w - 1) - T`: 200. -/
+/-- The chain steps of a verifier, `v (w - 1) - T`: 225. -/
 def verifierChainSteps : Nat := numChains * (chainLength - 1) - targetSum
 
 /-- A valid encoding leaves exactly `v (w - 1) - T` chain steps to its verifier. -/

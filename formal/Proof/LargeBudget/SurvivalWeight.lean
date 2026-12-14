@@ -303,7 +303,7 @@ theorem step_goodW (total : ℕ) (htotal : (total : ℝ) + 1 < spaceReal) (payme
 end SatW
 
 /-- The weighted baseline payment per digest query for a total budget `q`: `(2 (N - q) + 1) / N^2`,
-about `2^-143 (1 - q / N)`, with `N = 2^digestBits`. -/
+about `2^-159 (1 - q / N)`, with `N = 2^digestBits`. -/
 noncomputable def baselineW (total : ℕ) : ℝ≥0∞ :=
   ENNReal.ofReal ((2 * (spaceReal - total) + 1) / spaceReal ^ 2)
 

@@ -443,6 +443,60 @@ theorem bellmanDelta_step_le_digest (s_cap B_min : ℝ≥0∞) (r : ℕ) (P C : 
       digestSurplus r P + (1 - (P + C)) * bellmanDelta s_cap B_min r P C :=
   (min_le_right _ _).trans (min_le_right _ _)
 
+theorem digestSurplus_eq_zero_of_three_nu_le {r : ℕ} (hr : (2 * r + 2 : ℝ) ≤ spaceReal)
+    {P : ℝ≥0∞} (hP : 3 * ν ≤ P) : digestSurplus r P = 0 := by
+  have hle : (1 - P) * budget 0 r ≤ budget 0 (r + 1) := by
+    refine (mul_le_mul_left (tsub_le_tsub_left hP 1) _).trans ?_
+    unfold budget
+    have hsp : (0 : ℝ) < spaceReal := spaceReal_pos
+    have hsp3 : (3 : ℝ) ≤ spaceReal := by
+      have : (0 : ℝ) ≤ (r : ℝ) := Nat.cast_nonneg _
+      have hgt : (2 : ℝ) ≤ spaceReal := by linarith
+      unfold spaceReal
+      have : (4 : ℕ) ≤ 2 ^ digestBits := by
+        have hd := Params.code; have : digestBits = 160 := by unfold digestBits; omega
+        rw [this]; norm_num
+      have : (4 : ℝ) ≤ (2 : ℝ) ^ digestBits := by exact_mod_cast this
+      linarith
+    have h13 : (1 : ℝ≥0∞) - 3 * ν = ENNReal.ofReal (1 - 3 / spaceReal) := by
+      have h3ν : (3 : ℝ≥0∞) * ν = ENNReal.ofReal (3 / spaceReal) := by
+        rw [ENNReal.ofReal_div_of_pos hsp, ENNReal.ofReal_ofNat]
+        unfold ν spaceReal
+        rw [ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, div_eq_mul_inv]
+      rw [h3ν, ← ENNReal.ofReal_one, ← ENNReal.ofReal_sub 1 (by positivity)]
+    rw [h13, ← ENNReal.ofReal_mul (by rw [sub_nonneg, div_le_one hsp]; linarith)]
+    refine ENNReal.ofReal_le_ofReal ?_
+    have h1s : (0 : ℝ) ≤ 1 - 1 / spaceReal := by rw [sub_nonneg, div_le_one hsp]; linarith
+    have hsr_pos : (0 : ℝ) < spaceReal - r := by
+      have : (0 : ℝ) ≤ r := Nat.cast_nonneg _; linarith
+    simp only [Nat.cast_zero, sub_zero, Nat.cast_add, Nat.cast_one, pow_succ]
+    have hfac : (1 - 3 / spaceReal) * ((spaceReal - r) / spaceReal) ≤
+        ((spaceReal - (r + 1)) / spaceReal) * (1 - 1 / spaceReal) := by
+      rw [show (1 - 3 / spaceReal) * ((spaceReal - r) / spaceReal) =
+            (spaceReal - 3) * (spaceReal - r) / spaceReal ^ 2 by field_simp,
+          show ((spaceReal - (r + 1)) / spaceReal) * (1 - 1 / spaceReal) =
+            (spaceReal - r - 1) * (spaceReal - 1) / spaceReal ^ 2 by field_simp; ring]
+      refine div_le_div_of_nonneg_right ?_ (sq_nonneg _)
+      nlinarith
+    calc (1 - 3 / spaceReal) * ((spaceReal - r) / spaceReal * (1 - 1 / spaceReal) ^ r)
+        = (1 - 3 / spaceReal) * ((spaceReal - r) / spaceReal) * (1 - 1 / spaceReal) ^ r := by ring
+      _ ≤ ((spaceReal - (r + 1)) / spaceReal) * (1 - 1 / spaceReal) * (1 - 1 / spaceReal) ^ r :=
+          mul_le_mul_of_nonneg_right hfac (pow_nonneg h1s r)
+      _ = (spaceReal - (r + 1)) / spaceReal * ((1 - 1 / spaceReal) ^ r * (1 - 1 / spaceReal)) := by ring
+  exact le_antisymm ((digestSurplus_le_raw r P).trans (tsub_eq_zero_of_le hle).le) bot_le
+
+theorem bellmanDelta_eq_zero_of_three_nu_le (s_cap B_min C : ℝ≥0∞) {P : ℝ≥0∞} (hP : 3 * ν ≤ P) :
+    ∀ r : ℕ, (2 * r : ℝ) ≤ spaceReal → bellmanDelta s_cap B_min r P C = 0
+  | 0, _ => bellmanDelta_zero s_cap B_min P C
+  | r + 1, hr => by
+      have hprev : bellmanDelta s_cap B_min r P C = 0 :=
+        bellmanDelta_eq_zero_of_three_nu_le s_cap B_min C hP r (by push_cast at hr; linarith)
+      have hds : digestSurplus r P = 0 :=
+        digestSurplus_eq_zero_of_three_nu_le (by push_cast at hr; linarith) hP
+      have hle := bellmanDelta_step_le_digest s_cap B_min r P C
+      rw [hds, hprev, mul_zero, add_zero] at hle
+      exact le_antisymm hle bot_le
+
 theorem budget_add_bellmanDelta_le_one (s_cap B_min : ℝ≥0∞) (P C : ℝ≥0∞) :
     ∀ r : ℕ, (r : ℝ) < spaceReal → budget 0 r + bellmanDelta s_cap B_min r P C ≤ 1
   | 0, hr => by

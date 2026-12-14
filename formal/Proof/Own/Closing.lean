@@ -10,12 +10,12 @@ a game of at most `q + 2^70` hash calls in all, forges with probability at most
 `(x + 1) / 2^(D - 1)`, and one more unit pays the guesses of the seed and of `SK.prf` among the hash calls
 that are not charged, at most `2 · 2^70 / 2^256`.
 
-The active lifetimes (`Proof/LifetimesH28.lean`) use the unified Monotone-Poissonization + Cell-Thinning +
+The active lifetimes (`Proof/LifetimesH30.lean`) use the unified Monotone-Poissonization + Cell-Thinning +
 Bellman route (`UnifiedCert`, `Checkers/Unified.lean`):
 - `det_bitsUnifiedFull`: a single unified certificate covering the entire range `1 ≤ x < 2^(D - 1)`
-  (used for `r = 28`, 32,610,000 signatures);
+  (used for `r = 30`, 33,981,680 signatures);
 - `det_bitsUnified`: a unified certificate covering `1 ≤ x ≤ cert.qCut` paired with a chain of covers
-  checked with cushion 1 for `cert.qCut + 1 ≤ x < 2^(D - 1)` (used for `r = 20`, 340,000 signatures, with one
+  checked with cushion 1 for `cert.qCut + 1 ≤ x < 2^(D - 1)` (used for `r = 20`, 130,687 signatures, with one
   heavy cover). -/
 
 open OracleComp OracleSpec ENNReal
@@ -48,10 +48,10 @@ theorem own_absorb (x m s : ℕ) (hm : m ≤ 2 ^ 70) (hs : x + 2 ≤ s) :
   have hmR : (m : ℝ) ≤ 2 ^ 70 := by exact_mod_cast hm
   have hsR : ((x + 1 : ℕ) : ℝ) + 1 ≤ s := by exact_mod_cast hs
   rw [digestBits_eq]
-  have h1 : (2 : ℝ) * ((m : ℝ) / 2 ^ 256) ≤ 1 / 2 ^ (144 - 1) := by
+  have h1 : (2 : ℝ) * ((m : ℝ) / 2 ^ 256) ≤ 1 / 2 ^ (160 - 1) := by
     calc (2 : ℝ) * ((m : ℝ) / 2 ^ 256) ≤ 2 * (2 ^ 70 / 2 ^ 256) := by gcongr
-      _ ≤ 1 / 2 ^ (144 - 1) := by norm_num
-  have h3 : ((x + 1 : ℕ) : ℝ) / 2 ^ (144 - 1) + 1 / 2 ^ (144 - 1) ≤ (s : ℝ) / 2 ^ (144 - 1) := by
+      _ ≤ 1 / 2 ^ (160 - 1) := by norm_num
+  have h3 : ((x + 1 : ℕ) : ℝ) / 2 ^ (160 - 1) + 1 / 2 ^ (160 - 1) ≤ (s : ℝ) / 2 ^ (160 - 1) := by
     rw [← add_div]
     gcongr
   linarith
@@ -60,7 +60,7 @@ theorem own_absorb (x m s : ℕ) (hm : m ≤ 2 ^ 70) (hs : x + 2 ≤ s) :
 Monotone-Poissonization + Cell-Thinning + Bellman certificate (`UnifiedCert`) covering `1 ≤ x ≤ cert.qCut`
 and a chain of light then heavy covers for `cert.qCut + 1 ≤ x < 2^(D - 1)`. -/
 theorem det_bitsUnified (hb0 : 0 < keptHeight topLayer) (D v H b k a N : ℕ)
-    (hD : digestBits = D) (hv : numChains ≤ v) (hvS : v + 1 < 2 ^ D) (hnb : EncodingCode.neighborBound + 1 = 1261)
+    (hD : digestBits = D) (hv : numChains ≤ v) (hvS : v + 1 < 2 ^ D) (hnb : EncodingCode.neighborBound + 1 = 1561)
     (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
     (hN : signatureLimit = N) (hV1 : 1 ≤ verifierHashCalls)
     (cert : Unified.UnifiedCert) (hsmall : Unified.checkUnifiedCert D v H b k a N cert = true)
@@ -93,7 +93,7 @@ theorem det_bitsUnified (hb0 : 0 < keptHeight topLayer) (D v H b k a N : ℕ)
 unified `UnifiedCert` covering the entire range `1 ≤ x ≤ cert.qCut` with `2^(D - 1) ≤ cert.qCut + 2`
 (no large-budget covers needed). -/
 theorem det_bitsUnifiedFull (hb0 : 0 < keptHeight topLayer) (D v H b k a N : ℕ)
-    (hD : digestBits = D) (hv : numChains ≤ v) (hvS : v + 1 < 2 ^ D) (hnb : EncodingCode.neighborBound + 1 = 1261)
+    (hD : digestBits = D) (hv : numChains ≤ v) (hvS : v + 1 < 2 ^ D) (hnb : EncodingCode.neighborBound + 1 = 1561)
     (hH : totalHeight = H) (hb : subtreeHeight = b) (hk : forsTrees = k) (ha : forsHeight = a)
     (hN : signatureLimit = N) (hV1 : 1 ≤ verifierHashCalls)
     (cert : Unified.UnifiedCert) (hsmall : Unified.checkUnifiedCert D v H b k a N cert = true)

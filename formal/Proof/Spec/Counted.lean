@@ -63,7 +63,7 @@ def signTries (H : Hashes Id) (sk : SecretKey) (m : Bytes) : ℕ := Id.run do
 /-- The signer's permutation calls outside its searches: the randomizer's base, the FORS trees and
 their key, three WOTS+C signatures and the two lower trees. -/
 def signFixed : ℕ :=
-  1 + (K * (136 + 2 ^ A + (2 ^ A - 1)) + 3) + 3 * (5 + T) + 2 * (32 * (5 + V * (W - 1) + 6) + 31)
+  1 + (K * (151 + 2 ^ A + (2 ^ A - 1)) + 3) + 3 * (6 + T) + 2 * (32 * (6 + V * (W - 1) + 7) + 31)
 
 /-- The lengths that the signer's calls depend on. -/
 structure SecretKey.WellFormed (sk : SecretKey) : Prop where

@@ -19,7 +19,7 @@ namespace leanSphincs.Spec
 
 open Model Rpm
 
-/-- The verifier accepts only a message of 36 bytes and a signature of `SIG` bytes. -/
+/-- The verifier accepts only a message of 40 bytes and a signature of `SIG` bytes. -/
 theorem verify_lengths (H : Hashes Id) (pk m sig : Bytes)
     (h : Id.run (Gen.verify H pk m sig) = true) : m.length = MSG_LEN ∧ sig.length = SIG := by
   unfold Gen.verify at h
@@ -121,8 +121,5 @@ theorem correct_of_rpm (p : Profile) {failure : ℕ → ℝ≥0∞}
       rw [← encMessage_decMessage m,
         verify_bridge p (hashesOf σ) (@keccakOf p.params σ) (@shakeOf p.params σ) (hashesAgree_of p σ)]
       exact hv
-
-/-- A placeholder secret key, for reductions that must fill a slot whose key they do not know. -/
-instance : Inhabited SecretKey := ⟨⟨[], [], [], [], 0, [], []⟩⟩
 
 end leanSphincs.Spec

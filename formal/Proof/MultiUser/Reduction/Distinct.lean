@@ -9,12 +9,12 @@ public import Proof.MultiUser.Infrastructure.Product
 # Users with the same seed, and users with the same parameter
 
 In a uniform table, two given users have the same seed with probability `2^-256`
-(`average_seed_eq`) and the same parameter with probability `2^-144` (`average_param_eq`). Two
+(`average_seed_eq`) and the same parameter with probability `2^-160` (`average_param_eq`). Two
 users with the same parameter are told apart by their keys of the randomizers and by the parts of
 `sep`; they also agree in the key of the randomizers with probability at most `2^-400`
-(`average_param_prf_le`) and in a given part of `sep` with probability at most `2^-288`
+(`average_param_prf_le`) and in a given part of `sep` with probability at most `2^-320`
 (`average_param_lab_le`). So the tables that are not `Good` have probability at most
-`N (N - 1) / 2 · (1/2^256 + (1 + |sep|)/2^288)` (`average_not_good_le`).
+`N (N - 1) / 2 · (1/2^256 + (1 + |sep|)/2^320)` (`average_not_good_le`).
 -/
 
 open ENNReal
@@ -151,12 +151,12 @@ theorem card_partC (b : Node N) (t : Tag) :
     Fintype.card_bitVec]
   norm_num
 
-/-- A part of `n` bytes has `2^144` values. -/
+/-- A part of `n` bytes has `2^160` values. -/
 theorem card_partC_of_width {b : Node N} {t : Tag} (hw : width b t = digestBits) :
-    (Fintype.card (Val (partC b t)) : ℝ≥0∞) = 2 ^ 144 := by
+    (Fintype.card (Val (partC b t)) : ℝ≥0∞) = 2 ^ 160 := by
   rw [card_partC, hw, digestBits_eq]
 
-theorem card_paramC (u : Fin N) : (Fintype.card (Val (paramC u)) : ℝ≥0∞) = 2 ^ 144 :=
+theorem card_paramC (u : Fin N) : (Fintype.card (Val (paramC u)) : ℝ≥0∞) = 2 ^ 160 :=
   card_partC_of_width rfl
 
 theorem card_prfC (u : Fin N) : (Fintype.card (Val (prfC u)) : ℝ≥0∞) = 2 ^ 256 := by
@@ -192,10 +192,10 @@ theorem average_seed_eq_le {u v : Fin N} (huv : u ≠ v) :
   rw [card_seedC] at h
   exact h
 
-/-- **Two users have the same parameter with probability at most `2^-144`.** -/
+/-- **Two users have the same parameter with probability at most `2^-160`.** -/
 theorem average_param_eq_le {u v : Fin N} (huv : u ≠ v) :
     average (fun T : Table N => if param T u = param T v then (1 : ℝ≥0∞) else 0) ≤
-      1 / 2 ^ 144 := by
+      1 / 2 ^ 160 := by
   have h := average_coord_eq_le (R := Val (N := N)) (c := paramC u) (d := paramC v)
     (partC_ne_of_user huv.symm) (fun s : PublicParameter => s) Function.injective_id
     (fun s : PublicParameter => s)
@@ -209,24 +209,24 @@ theorem inv_mul_inv_le (a b c : ℕ) (h : c ≤ a + b) :
   exact ENNReal.inv_le_inv.mpr (pow_le_pow_right₀ (by norm_num) h)
 
 /-- **Two users have the same parameter and the same key of the randomizers** with probability at
-most `2^-400`, so at most `2^-288`. -/
+most `2^-400`, so at most `2^-320`. -/
 theorem average_param_prf_le {u v : Fin N} (huv : u ≠ v) :
     average (fun T : Table N =>
-        if param T u = param T v ∧ prf T u = prf T v then (1 : ℝ≥0∞) else 0) ≤ 1 / 2 ^ 288 := by
+        if param T u = param T v ∧ prf T u = prf T v then (1 : ℝ≥0∞) else 0) ≤ 1 / 2 ^ 320 := by
   have h := average_coord_eq_and_le (R := Val (N := N)) (c := paramC u) (d := paramC v)
     (c' := prfC u) (d' := prfC v) (partC_ne_of_user huv.symm) (partC_ne_of_tag (by simp))
     (partC_ne_of_user huv.symm) (partC_ne_of_user huv.symm)
     (fun s : PublicParameter => s) Function.injective_id (fun s : PublicParameter => s)
     (fun s : HashOutput => s) Function.injective_id (fun s : HashOutput => s)
   rw [card_paramC, card_prfC] at h
-  exact h.trans (inv_mul_inv_le 144 256 288 (by norm_num))
+  exact h.trans (inv_mul_inv_le 160 256 320 (by norm_num))
 
 /-- **Two users have the same parameter and the same part of `sep`** with probability at most
-`2^-288`. -/
+`2^-320`. -/
 theorem average_param_lab_le {u v : Fin N} (huv : u ≠ v) {c : Ix × Tag} (hc : c ∈ sep) :
     average (fun T : Table N =>
         if param T u = param T v ∧ lab T u c.1 c.2 = lab T v c.1 c.2 then (1 : ℝ≥0∞) else 0) ≤
-      1 / 2 ^ 288 := by
+      1 / 2 ^ 320 := by
   have hw := width_of_mem_sep (u := u) hc
   have h := average_coord_eq_and_le (R := Val (N := N)) (c := paramC u) (d := paramC v)
     (c' := partC (ixNode u c.1) c.2) (d' := partC (ixNode v c.1) c.2) (partC_ne_of_user huv.symm)
@@ -237,7 +237,7 @@ theorem average_param_lab_le {u v : Fin N} (huv : u ≠ v) {c : Ix × Tag} (hc :
     (fun _ _ hxy => asDigest_injective hw.le hxy)
     (fun s : Val (partC (ixNode v c.1) c.2) => asDigest s)
   rw [card_paramC, card_partC_of_width hw] at h
-  exact h.trans (inv_mul_inv_le 144 144 288 (by norm_num))
+  exact h.trans (inv_mul_inv_le 160 160 320 (by norm_num))
 
 /-! ## Tables that are not good -/
 
@@ -298,13 +298,13 @@ theorem one_le_clashWeight {T : Table N} {u v : Fin N} (h : Clash T u v) :
 
 /-- The clashes of two users, on average. -/
 theorem average_clashWeight_le {u v : Fin N} (huv : u ≠ v) :
-    average (clashWeight u v) ≤ 1 / 2 ^ 256 + (1 + sep.card) / 2 ^ 288 := by
+    average (clashWeight u v) ≤ 1 / 2 ^ 256 + (1 + sep.card) / 2 ^ 320 := by
   classical
   unfold clashWeight
   rw [average_add, average_add, average_sum_finset]
   have hsep : ∑ c ∈ sep, average (fun T : Table N =>
       if param T u = param T v ∧ lab T u c.1 c.2 = lab T v c.1 c.2 then (1 : ℝ≥0∞) else 0) ≤
-      sep.card * (1 / 2 ^ 288) := by
+      sep.card * (1 / 2 ^ 320) := by
     refine (Finset.sum_le_sum fun c hc => average_param_lab_le huv hc).trans (le_of_eq ?_)
     rw [Finset.sum_const, nsmul_eq_mul]
   refine (add_le_add (add_le_add (average_seed_eq_le huv) (average_param_prf_le huv)) hsep).trans
@@ -313,10 +313,10 @@ theorem average_clashWeight_le {u v : Fin N} (huv : u ≠ v) :
 
 open Classical in
 /-- **A uniform table is not good with probability at most
-`N (N - 1) / 2 · (1/2^256 + (1 + |sep|)/2^288)`.** -/
+`N (N - 1) / 2 · (1/2^256 + (1 + |sep|)/2^320)`.** -/
 theorem average_not_good_le :
     average (fun T : Table N => if Good T then (0 : ℝ≥0∞) else 1) ≤
-      (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + sep.card) / 2 ^ 288) := by
+      (N * (N - 1) / 2 : ℕ) * (1 / 2 ^ 256 + (1 + sep.card) / 2 ^ 320) := by
   have hpoint : ∀ T : Table N, (if Good T then (0 : ℝ≥0∞) else 1) ≤
       ∑ v : Fin N, ∑ u : Fin N, (if u < v then clashWeight u v T else 0) := by
     intro T

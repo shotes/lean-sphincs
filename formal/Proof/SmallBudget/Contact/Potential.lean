@@ -9,7 +9,7 @@ public import Proof.Reduction.NoRepeat
 
 @[expose] public section
 
-/-! Pieces of the FORS contact potential (A4) of the scan signer (`D = digestBits`, 144): the creation
+/-! Pieces of the FORS contact potential (A4) of the scan signer (`D = digestBits`, 160): the creation
 rate (`rateS`), the mass off the identity of the group of a message (`offMass`), the coin risk (`coinRiskF`)
 and its mean after a new pair (`coinRiskF_newPair`). -/
 

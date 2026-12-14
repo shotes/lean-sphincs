@@ -36,7 +36,7 @@ attribute [local instance] Classical.propDecidable
 /-! ### Section 1: `SDelta`, `SBellmanU`, `FBellmanU`, `FCov`, `gNew`, `hExtraRate` -/
 
 noncomputable def SDelta (s_cap B_min : ℝ≥0∞) (r : ℕ) (P : List PV) (d : Multiset View) : ℝ≥0∞ :=
-  (if NearAny P d then 0 else 1) * bellmanDelta s_cap B_min r (price d) (priceNear d)
+  (if NearAny P d then 0 else 1) * bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d)
 
 noncomputable def SBellmanU (s_cap B_min : ℝ≥0∞) (p r : ℕ) (P : List PV) (d : Multiset View) : ℝ≥0∞ :=
   SOnlyA p r P d + SDelta s_cap B_min r P d
@@ -54,13 +54,25 @@ noncomputable def deltaCap (B_min : ℝ≥0∞) : ℝ≥0∞ :=
   B_min / ((neighborBound + 1 : ℕ) : ℝ≥0∞)
 
 noncomputable def gNew (B_min : ℝ≥0∞) (d : Multiset View) : ℝ≥0∞ :=
-  price d + priceNear d * deltaCap B_min
+  price d + (price d + (forsTrees : ℝ≥0∞) * price d) * deltaCap B_min
 
-noncomputable def cCoinDet (x Lmax : ℕ) : ℝ≥0∞ :=
-  ν * ((x : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (x : ℝ≥0∞) * ν
+noncomputable def covA (x Lmax : ℕ) : ℝ≥0∞ :=
+  (signatureLimit : ℝ≥0∞) * idxRate + ν * ((x : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞))
+
+noncomputable def covB (d : Multiset View) : ℝ≥0∞ :=
+  (1 - landing) * ν + ν + price d
+
+noncomputable def covW (x Lmax k : ℕ) (d : Multiset View) : ℝ≥0∞ :=
+  min 1 (covA x Lmax + (k : ℝ≥0∞) * covB d)
+
+noncomputable def FCovW (x Lmax r : ℕ) (P : List PV) (d : Multiset View) : ℝ≥0∞ :=
+  (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d
+
+noncomputable def covFnW (x Lmax : ℕ) (d : Multiset View) : ℝ≥0∞ :=
+  FCovW x Lmax x [] d
 
 noncomputable def failCoefU (x : ℕ) : ℝ≥0∞ :=
-  (signatureLimit : ℝ≥0∞) + ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞))
+  (signatureLimit : ℝ≥0∞) + ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞))
 
 noncomputable def wMinOf (x : ℕ) : ℝ≥0∞ :=
   probeFactor x ^ (2 * x)
@@ -68,16 +80,15 @@ noncomputable def wMinOf (x : ℕ) : ℝ≥0∞ :=
 noncomputable def cNearDrop : ℝ≥0∞ :=
   (digestAttemptLimit : ℝ≥0∞) * ν
 
-noncomputable def hExtraRate (x Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞) (d : Multiset View) : ℝ≥0∞ :=
+noncomputable def hExtraRate (x Lmax : ℕ) (s_cap B_min : ℝ≥0∞) (d : Multiset View) : ℝ≥0∞ :=
   max
-    (((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-      (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d + s_cap + 2 * deltaCap B_min) -
+    ((covA x Lmax + (x : ℝ≥0∞) * ((1 - landing) * ν + 4 * ν) + s_cap + 2 * deltaCap B_min) -
+     wMinOf x * probeFactor x * bellmanA 0 x (1 - 3 * ν))
+    ((covA x Lmax + (x : ℝ≥0∞) * covB d) -
      wMinOf x * probeFactor x * bellmanA 0 x (1 - price d))
-    (((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-      (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d) - covCap)
 
 noncomputable def bellmanUFn (s_cap B_min : ℝ≥0∞) (x : ℕ) (d : Multiset View) : ℝ≥0∞ :=
-  1 - (bellmanA 0 x (1 - price d) + bellmanDelta s_cap B_min x (price d) (priceNear d))
+  1 - (bellmanA 0 x (1 - price d) + bellmanDelta s_cap B_min x (price d) ((forsTrees : ℝ≥0∞) * price d))
 
 noncomputable def covFn (x : ℕ) (d : Multiset View) : ℝ≥0∞ :=
   1 - (1 - price d) ^ x
@@ -113,7 +124,7 @@ end SignCoreWeightB
 section GoodBellman
 
 variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight)))
-  (x Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞)
+  (x Lmax : ℕ) (s_cap B_min : ℝ≥0∞)
   (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
 
 /-- `F_arm`-independent winning event at completion (dominates `CorrectGuess ∨ badAV` via `small_pointwiseF`). -/
@@ -145,8 +156,8 @@ noncomputable def potBellman (s : State) (F_arm : Set FIn) (P : List Pair) (Ms :
           (livePV K.p data s L P) d (signatureLimit - L.length) y)) +
      psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R y +
      (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False)
-       (hExtraRate x Lmax s_cap B_min covCap) d (signatureLimit - L.length) y) +
-     (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov y)
+       (hExtraRate x Lmax s_cap B_min) d (signatureLimit - L.length) y) +
+     (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax y)
        (livePV K.p data s L P) d (signatureLimit - L.length) y) +
      (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False)
        (gNew B_min) d (signatureLimit - L.length) y) +
@@ -183,17 +194,17 @@ def GoodBellman (L : QueryLog SigningSpec) (prog : OracleComp CostSpec HiddenBri
     BellmanInv K data x model s F_arm P Ms L d R m p y →
     ∑' out, Pr{let z ← interp K.tg K.initial model prog budget s}[z = out] *
         (cHit * finalBellman K data R out) ≤
-      potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y
+      potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y
 
 end GoodBellman
 
 theorem neighborBound_succ_mul_nu_le_one : ((neighborBound + 1 : ℕ) : ℝ≥0∞) * ν ≤ 1 := by
   have hlt : neighborBound + 1 ≤ 2 ^ digestBits := by
-    have hnb : neighborBound = 1260 := by
+    have hnb : neighborBound = 1560 := by
       unfold neighborBound
       have h := Params.code
       rw [h.2.2.1]
-    have hd : digestBits = 144 := by unfold digestBits; have h := Params.code; omega
+    have hd : digestBits = 160 := by unfold digestBits; have h := Params.code; omega
     rw [hnb, hd]; norm_num
   rw [nu_eq_one_div_space, mul_one_div, ENNReal.div_le_iff_le_mul (Or.inl (by unfold space; simp))
     (Or.inl (by unfold space; simp)), one_mul]
@@ -208,8 +219,8 @@ theorem SBellmanU_le_one (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r : �
     split_ifs
     · simp
     · rw [one_mul]; exact (bellmanA_le_budget p r _).trans (budget_anti_p p r hb)
-  have h2 : (if NearAny P d then (0 : ℝ≥0∞) else 1) * bellmanDelta s_cap B_min r (price d) (priceNear d) ≤
-      bellmanDelta s_cap B_min r (price d) (priceNear d) := by
+  have h2 : (if NearAny P d then (0 : ℝ≥0∞) else 1) * bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d) ≤
+      bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d) := by
     split_ifs <;> simp
   exact (add_le_add h1 h2).trans (budget_add_bellmanDelta_le_one s_cap B_min _ _ r (by
     have : (0 : ℝ) ≤ p := Nat.cast_nonneg _; linarith))
@@ -246,7 +257,8 @@ theorem FBellmanU_monoP (s_cap B_min : ℝ≥0∞) (p r : ℕ) : MonoP (FBellman
       by_cases h1 : CoverAny P d₁
       · rw [ite_eq_left h1, ite_eq_left (coverAny_monoD hle h1)]
       · rw [ite_eq_right h1]; split_ifs <;> simp
-    · refine mul_le_mul' ?_ (bellmanDelta_anti s_cap B_min r (price_mono _ _ hle) (priceNear_mono hle))
+    · refine mul_le_mul' ?_ (bellmanDelta_anti s_cap B_min r (price_mono _ _ hle)
+        (mul_le_mul_right (price_mono _ _ hle) _))
       by_cases h1 : NearAny P d₁
       · rw [ite_eq_left h1, ite_eq_left (nearAny_monoD hle h1)]
       · rw [ite_eq_right h1]; split_ifs <;> simp
@@ -255,7 +267,8 @@ theorem FBellmanU_monoP (s_cap B_min : ℝ≥0∞) (p r : ℕ) : MonoP (FBellman
 theorem SBellmanU_step_digest (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : ℝ) < spaceReal)
     (P : List PV) (d : Multiset View) :
     SBellmanU s_cap B_min p (r + 1) P d ≤
-      (1 - price d) * SOnlyA p r P d + (1 - (price d + priceNear d)) * SDelta s_cap B_min r P d := by
+      (1 - price d) * SOnlyA p r P d +
+        (1 - (price d + (forsTrees : ℝ≥0∞) * price d)) * SDelta s_cap B_min r P d := by
   unfold SBellmanU SOnlyA SDelta
   have hI : (if NearAny P d then (0 : ℝ≥0∞) else 1) ≤ (if CoverAny P d then 0 else 1) := by
     by_cases hcov : CoverAny P d
@@ -263,11 +276,11 @@ theorem SBellmanU_step_digest (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + 
       rw [ite_eq_left hcov, ite_eq_left hn]
     · rw [ite_eq_right hcov]; split_ifs <;> simp
   have hp1 : price d ≤ 1 := (price_le_landing d).trans ForsPrice.landing_le_one
-  have h := bellman_digest_step s_cap B_min p r (price d) (priceNear d) hp1 hb
+  have h := bellman_digest_step s_cap B_min p r (price d) ((forsTrees : ℝ≥0∞) * price d) hp1 hb
     (if CoverAny P d then 0 else 1) (if NearAny P d then 0 else 1) hI
   calc _ ≤ (if CoverAny P d then (0 : ℝ≥0∞) else 1) * (1 - price d) * bellmanA p r (1 - price d) +
-        (if NearAny P d then (0 : ℝ≥0∞) else 1) * (1 - (price d + priceNear d)) *
-          bellmanDelta s_cap B_min r (price d) (priceNear d) := h
+        (if NearAny P d then (0 : ℝ≥0∞) else 1) * (1 - (price d + (forsTrees : ℝ≥0∞) * price d)) *
+          bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d) := h
     _ = _ := by ring
 
 theorem FBellmanU_h1 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : ℝ) < spaceReal)
@@ -277,18 +290,6 @@ theorem FBellmanU_h1 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : �
   refine tsub_le_tsub_left ((SBellmanU_step_digest s_cap B_min p r hb P d).trans ?_) 1
   exact add_le_add (mul_le_of_le_one_left' tsub_le_self) (mul_le_of_le_one_left' tsub_le_self)
 
-theorem freshAvg_nearAll_le_witnessNear (d : Multiset View) :
-    landing * freshAvg Finset.univ (fun v => if NearAll v d then (1 : ℝ≥0∞) else 0) ≤ priceNear d := by
-  unfold priceNear priceW
-  refine mul_le_mul_right (freshAvg_mono _ fun v _ => ?_) _
-  by_cases hn : NearAll v d
-  · obtain ⟨κ, hκ⟩ := hn
-    rw [ite_eq_left ⟨κ, hκ⟩]
-    unfold witnessNearU
-    refine le_trans ?_ (Finset.single_le_sum (fun _ _ => bot_le) (Finset.mem_univ κ))
-    rw [ite_eq_left hκ]
-  · rw [ite_eq_right hn]; exact bot_le
-
 theorem FBellmanU_h2 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : ℝ) < spaceReal)
     (q : Pair) (P : List PV) (d : Multiset View) :
     landing * (freshAvg Finset.univ fun v => FBellmanU s_cap B_min p r ((q, v) :: P) d) +
@@ -297,12 +298,13 @@ theorem FBellmanU_h2 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : �
   have hS1 : ∀ P', SBellmanU s_cap B_min p r P' d ≤ 1 := fun P' =>
     SBellmanU_le_one s_cap B_min p r (by linarith) P' d
   have hA1 : bellmanA p r (1 - price d) ≤ 1 := bellmanA_le_one p r _ (by linarith)
-  have hD1 : bellmanDelta s_cap B_min r (price d) (priceNear d) ≤ 1 :=
+  have hD1 : bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d) ≤ 1 :=
     bellmanDelta_le_one s_cap B_min _ _ r (by have : (0 : ℝ) ≤ p := Nat.cast_nonneg _; linarith)
   -- Express `landing * E_v[SBellmanU ((q, v) :: P)] + (1 - landing) * SBellmanU P`
   have hS_avg : landing * (freshAvg Finset.univ fun v => SBellmanU s_cap B_min p r ((q, v) :: P) d) +
       (1 - landing) * SBellmanU s_cap B_min p r P d ≥
-      (1 - price d) * SOnlyA p r P d + (1 - (price d + priceNear d)) * SDelta s_cap B_min r P d := by
+      (1 - price d) * SOnlyA p r P d +
+        (1 - (price d + (forsTrees : ℝ≥0∞) * price d)) * SDelta s_cap B_min r P d := by
     have h1 : landing * (freshAvg Finset.univ fun v => SOnlyA p r ((q, v) :: P) d) +
         (1 - landing) * SOnlyA p r P d = (1 - price d) * SOnlyA p r P d := by
       by_cases hcov : CoverAny P d
@@ -347,13 +349,13 @@ theorem FBellmanU_h2 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : �
             = (landing * (1 - freshAvg Finset.univ fun v => witness v d) + (1 - landing)) *
                 bellmanA p r (1 - price d) := by ring
           _ = (1 - price d) * bellmanA p r (1 - price d) := by rw [hcoef]
-    have h2 : (1 - (price d + priceNear d)) * SDelta s_cap B_min r P d ≤
+    have h2 : (1 - (price d + (forsTrees : ℝ≥0∞) * price d)) * SDelta s_cap B_min r P d ≤
         landing * (freshAvg Finset.univ fun v => SDelta s_cap B_min r ((q, v) :: P) d) +
           (1 - landing) * SDelta s_cap B_min r P d := by
       by_cases hnear : NearAny P d
       · have h0P : SDelta s_cap B_min r P d = 0 := by unfold SDelta; rw [ite_eq_left hnear, zero_mul]
         rw [h0P, mul_zero]; exact bot_le
-      · set D := bellmanDelta s_cap B_min r (price d) (priceNear d)
+      · set D := bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d)
         have hpt : ∀ v, SDelta s_cap B_min r ((q, v) :: P) d =
             (1 - if NearAll v d then (1 : ℝ≥0∞) else 0) * D := fun v => by
           unfold SDelta
@@ -389,15 +391,16 @@ theorem FBellmanU_h2 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r + 1 : �
             _ = 1 := by rw [mul_one, add_tsub_cancel_of_le ForsPrice.landing_le_one]
         simp_rw [hpt, mul_comm _ D]
         rw [freshAvg_mul, havg_sub, hSP]
-        calc (1 - (price d + priceNear d)) * D
+        calc (1 - (price d + (forsTrees : ℝ≥0∞) * price d)) * D
             ≤ (1 - landing * freshAvg Finset.univ (fun v => if NearAll v d then (1 : ℝ≥0∞) else 0)) * D :=
-              mul_le_mul_left (tsub_le_tsub_left ((freshAvg_nearAll_le_witnessNear d).trans le_add_self) 1) D
+              mul_le_mul_left (tsub_le_tsub_left (freshAvg_nearAll_le_price_mul d) 1) D
           _ = (landing * (1 - freshAvg Finset.univ fun v => if NearAll v d then (1 : ℝ≥0∞) else 0) +
                 (1 - landing)) * D := by rw [hcoef]
           _ = _ := by ring
     unfold SBellmanU
     rw [freshAvg_add, mul_add, mul_add]
-    calc (1 - price d) * SOnlyA p r P d + (1 - (price d + priceNear d)) * SDelta s_cap B_min r P d
+    calc (1 - price d) * SOnlyA p r P d +
+          (1 - (price d + (forsTrees : ℝ≥0∞) * price d)) * SDelta s_cap B_min r P d
         ≤ (landing * freshAvg Finset.univ (fun v => SOnlyA p r ((q, v) :: P) d) + (1 - landing) * SOnlyA p r P d) +
           (landing * freshAvg Finset.univ (fun v => SDelta s_cap B_min r ((q, v) :: P) d) +
             (1 - landing) * SDelta s_cap B_min r P d) := add_le_add h1.ge h2
@@ -440,7 +443,7 @@ theorem FBellmanU_h3 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r : ℝ) 
     have hS0 := SBellmanU_le_one s_cap B_min p r hb P d
     have hSv := SBellmanU_le_one s_cap B_min p r hb ((q, v) :: P) d
     have hA1 : bellmanA p r (1 - price d) ≤ 1 := bellmanA_le_one p r _ hb
-    have hDcap : bellmanDelta s_cap B_min r (price d) (priceNear d) ≤ deltaCap B_min :=
+    have hDcap : bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d) ≤ deltaCap B_min :=
       bellmanDelta_le_wots_cap s_cap B_min _ _ neighborBound_succ_mul_nu_le_one r
     have hsub : SBellmanU s_cap B_min p r P d ≤ SBellmanU s_cap B_min p r ((q, v) :: P) d +
         (witness v d + (if NearAll v d then (1 : ℝ≥0∞) else 0) * deltaCap B_min) := by
@@ -508,7 +511,7 @@ theorem FBellmanU_h3 (s_cap B_min : ℝ≥0∞) (p r : ℕ) (hb : (p + r : ℝ) 
         mul_le_mul_right hsub_le _
     _ = price d + (landing * freshAvg Finset.univ (fun v => if NearAll v d then (1 : ℝ≥0∞) else 0)) *
           deltaCap B_min := by unfold price; ring
-    _ ≤ gNew B_min d := add_le_add le_rfl (mul_le_mul_left (freshAvg_nearAll_le_witnessNear d) _)
+    _ ≤ gNew B_min d := add_le_add le_rfl (mul_le_mul_left (freshAvg_nearAll_le_price_mul d) _)
 
 /-! ### `FCov` properties -/
 
@@ -601,41 +604,161 @@ theorem FCov_h3 (r : ℕ) (q : Pair) (P : List PV) (d : Multiset View) :
       _ ≤ price d * 1 := mul_le_mul_right hu1 _
       _ = price d := mul_one _
 
-theorem gNew_monoFin {B_min : ℝ≥0∞} (hB : B_min ≠ ⊤) : MonoFin (gNew B_min) :=
-  ⟨fun _ _ hle => add_le_add (price_mono _ _ hle) (mul_le_mul_left (priceNear_mono hle) _),
-   fun d => ENNReal.add_ne_top.2 ⟨ne_top_of_le_ne_top ENNReal.one_ne_top
-     ((price_le_landing d).trans ForsPrice.landing_le_one),
-     ENNReal.mul_ne_top (priceNear_ne_top d)
-       (ENNReal.div_ne_top hB (by simp))⟩⟩
+theorem covB_mono : Monotone' covB := fun _ _ hle =>
+  add_le_add le_rfl (price_mono _ _ hle)
 
-theorem hExtraRate_monoFin (x Lmax : ℕ) {s_cap B_min : ℝ≥0∞} (covCap : ℝ≥0∞)
+theorem covW_monoD (x Lmax k : ℕ) : Monotone' (covW x Lmax k) := fun _ _ hle =>
+  min_le_min le_rfl (add_le_add le_rfl (mul_le_mul_right (covB_mono _ _ hle) _))
+
+theorem covW_monoK (x Lmax : ℕ) {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂) (d : Multiset View) :
+    covW x Lmax k₁ d ≤ covW x Lmax k₂ d :=
+  min_le_min le_rfl (add_le_add le_rfl (mul_le_mul_left (by exact_mod_cast hk) _))
+
+theorem covW_le_one (x Lmax k : ℕ) (d : Multiset View) : covW x Lmax k d ≤ 1 :=
+  min_le_left _ _
+
+theorem FCovW_monoP (x Lmax r : ℕ) (hrx : r ≤ x) : MonoP (FCovW x Lmax r) where
+  monoP := fun {P₁ P₂} hsub d => by
+    unfold FCovW
+    exact mul_le_mul_right (Finset.sum_le_sum fun k _ => mul_le_mul_right ((FCov_monoP (r - 1 - k)).monoP hsub d) _) _
+  monoD := fun P d₁ d₂ hle => by
+    unfold FCovW
+    exact mul_le_mul_right (Finset.sum_le_sum fun k _ =>
+      mul_le_mul' (covW_monoD x Lmax k _ _ hle) ((FCov_monoP (r - 1 - k)).monoD P _ _ hle)) _
+  le_one := fun P d => by
+    unfold FCovW
+    by_cases hx0 : x = 0
+    · subst hx0
+      have hr0 : r = 0 := by omega
+      subst hr0; simp
+    · calc (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d
+          ≤ (x : ℝ≥0∞)⁻¹ * ∑ _k ∈ Finset.range r, (1 : ℝ≥0∞) :=
+            mul_le_mul_right (Finset.sum_le_sum fun k _ => mul_le_one' (covW_le_one x Lmax k d) ((FCov_monoP (r - 1 - k)).le_one P d)) _
+        _ = (x : ℝ≥0∞)⁻¹ * (r : ℝ≥0∞) := by simp
+        _ ≤ (x : ℝ≥0∞)⁻¹ * (x : ℝ≥0∞) := mul_le_mul_right (by exact_mod_cast hrx) _
+        _ = 1 := ENNReal.inv_mul_cancel (by exact_mod_cast hx0) (ENNReal.natCast_ne_top x)
+
+theorem FCovW_succ_ge (x Lmax r : ℕ) (P : List PV) (d : Multiset View) :
+    FCovW x Lmax r P d + (x : ℝ≥0∞)⁻¹ * (covW x Lmax r d * FCov 0 P d) ≤ FCovW x Lmax (r + 1) P d := by
+  unfold FCovW
+  rw [Finset.sum_range_succ, mul_add, Nat.add_sub_cancel, Nat.sub_self]
+  refine add_le_add (mul_le_mul_right (Finset.sum_le_sum fun k hk => ?_) _) le_rfl
+  have hkr : k < r := Finset.mem_range.1 hk
+  have heq : r - k = (r - 1 - k) + 1 := by omega
+  rw [heq]
+  exact mul_le_mul_right (FCov_h1 (r - 1 - k) P d) _
+
+theorem FCovW_h1 (x Lmax r : ℕ) (P : List PV) (d : Multiset View) :
+    FCovW x Lmax r P d ≤ FCovW x Lmax (r + 1) P d :=
+  le_self_add.trans (FCovW_succ_ge x Lmax r P d)
+
+theorem FCovW_h2 (x Lmax r : ℕ) (q : Pair) (P : List PV) (d : Multiset View) :
+    landing * (freshAvg Finset.univ fun v => FCovW x Lmax r ((q, v) :: P) d) + (1 - landing) * FCovW x Lmax r P d ≤
+      FCovW x Lmax (r + 1) P d := by
+  have hsum_avg : ∀ (s : Finset ℕ) (g : ℕ → View → ℝ≥0∞),
+      freshAvg Finset.univ (fun v => ∑ k ∈ s, g k v) = ∑ k ∈ s, freshAvg Finset.univ (g k) := fun s g => by
+    unfold freshAvg; rw [Finset.sum_comm, Finset.mul_sum]
+  unfold FCovW
+  rw [freshAvg_mul, hsum_avg]
+  simp_rw [freshAvg_mul]
+  calc landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * freshAvg Finset.univ fun v => FCov (r - 1 - k) ((q, v) :: P) d) +
+        (1 - landing) * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d)
+      = (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d *
+          (landing * (freshAvg Finset.univ fun v => FCov (r - 1 - k) ((q, v) :: P) d) + (1 - landing) * FCov (r - 1 - k) P d) := by
+        rw [← mul_assoc, mul_comm landing, mul_assoc, ← mul_assoc (1 - landing), mul_comm (1 - landing), mul_assoc,
+          ← mul_add, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+        congr 1; refine Finset.sum_congr rfl fun k _ => by ring
+    _ ≤ (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - k) P d := by
+        refine mul_le_mul_right (Finset.sum_le_sum fun k hk => ?_) _
+        have hkr : k < r := Finset.mem_range.1 hk
+        have heq : r - k = (r - 1 - k) + 1 := by omega
+        rw [heq]
+        exact mul_le_mul_right (FCov_h2 (r - 1 - k) q P d) _
+    _ ≤ (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range (r + 1), covW x Lmax k d * FCov (r + 1 - 1 - k) P d := by
+        rw [Finset.sum_range_succ]; simp only [Nat.add_sub_cancel]; exact mul_le_mul_right le_self_add _
+
+theorem FCovW_h3 (x Lmax r : ℕ) (hrx : r ≤ x) (q : Pair) (P : List PV) (d : Multiset View) :
+    landing * ((freshAvg Finset.univ fun v => FCovW x Lmax r ((q, v) :: P) d) - FCovW x Lmax r P d) ≤ price d := by
+  have hland_nt : landing ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top ForsPrice.landing_le_one
+  rw [ENNReal.mul_sub (fun _ _ => hland_nt)]
+  refine tsub_le_iff_left.2 ?_
+  have hsum_avg : ∀ (s : Finset ℕ) (g : ℕ → View → ℝ≥0∞),
+      freshAvg Finset.univ (fun v => ∑ k ∈ s, g k v) = ∑ k ∈ s, freshAvg Finset.univ (g k) := fun s g => by
+    unfold freshAvg; rw [Finset.sum_comm, Finset.mul_sum]
+  have hpt : ∀ k, landing * (freshAvg Finset.univ fun v => FCov k ((q, v) :: P) d) ≤
+      landing * FCov k P d + price d := fun k => by
+    have h3 := FCov_h3 k q P d
+    rw [ENNReal.mul_sub (fun _ _ => hland_nt)] at h3
+    exact (tsub_le_iff_left.1 h3).trans (by rw [add_comm])
+  unfold FCovW
+  rw [freshAvg_mul, hsum_avg]
+  simp_rw [freshAvg_mul]
+  by_cases hx0 : x = 0
+  · subst hx0; have hr0 : r = 0 := by omega
+    subst hr0; simp
+  calc landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * freshAvg Finset.univ fun v => FCov (r - 1 - k) ((q, v) :: P) d)
+      = (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * (landing * freshAvg Finset.univ fun v => FCov (r - 1 - k) ((q, v) :: P) d) := by
+        rw [← mul_assoc, mul_comm landing, mul_assoc, Finset.mul_sum]
+        congr 1; refine Finset.sum_congr rfl fun k _ => by ring
+    _ ≤ (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * (landing * FCov (r - 1 - k) P d + price d) :=
+        mul_le_mul_right (Finset.sum_le_sum fun k _ => mul_le_mul_right (hpt (r - 1 - k)) _) _
+    _ = landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d) +
+        (x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * price d := by
+        simp_rw [mul_add]; rw [Finset.sum_add_distrib, mul_add]; congr 1
+        rw [← mul_assoc, mul_comm landing, mul_assoc]; congr 1
+        rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun k _ => by ring
+    _ ≤ landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d) +
+        (x : ℝ≥0∞)⁻¹ * ∑ _k ∈ Finset.range r, price d :=
+        add_le_add le_rfl (mul_le_mul_right (Finset.sum_le_sum fun k _ =>
+          mul_le_of_le_one_left' (covW_le_one x Lmax k d)) _)
+    _ = landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d) +
+        ((x : ℝ≥0∞)⁻¹ * (r : ℝ≥0∞)) * price d := by simp [mul_assoc]
+    _ ≤ landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d) +
+        ((x : ℝ≥0∞)⁻¹ * (x : ℝ≥0∞)) * price d :=
+        add_le_add le_rfl (mul_le_mul_left (mul_le_mul_right (by exact_mod_cast hrx) _) _)
+    _ = landing * ((x : ℝ≥0∞)⁻¹ * ∑ k ∈ Finset.range r, covW x Lmax k d * FCov (r - 1 - k) P d) + price d := by
+        rw [ENNReal.inv_mul_cancel (by exact_mod_cast hx0) (ENNReal.natCast_ne_top x), one_mul]
+
+theorem gNew_monoFin {B_min : ℝ≥0∞} (hB : B_min ≠ ⊤) : MonoFin (gNew B_min) :=
+  ⟨fun _ _ hle => add_le_add (price_mono _ _ hle)
+     (mul_le_mul_left (add_le_add (price_mono _ _ hle) (mul_le_mul_right (price_mono _ _ hle) _)) _),
+   fun d =>
+     have hp : price d ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top
+       ((price_le_landing d).trans ForsPrice.landing_le_one)
+     ENNReal.add_ne_top.2 ⟨hp,
+       ENNReal.mul_ne_top (ENNReal.add_ne_top.2 ⟨hp, ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hp⟩)
+         (ENNReal.div_ne_top hB (by simp))⟩⟩
+
+theorem hExtraRate_monoFin (x Lmax : ℕ) {s_cap B_min : ℝ≥0∞}
     (hs : s_cap ≠ ⊤) (hB : B_min ≠ ⊤) :
-    MonoFin (hExtraRate x Lmax s_cap B_min covCap) := by
+    MonoFin (hExtraRate x Lmax s_cap B_min) := by
   refine ⟨fun d₁ d₂ hle => ?_, fun d => ?_⟩
   · unfold hExtraRate
-    refine max_le_max (tsub_le_tsub ?_ ?_) (tsub_le_tsub ?_ le_rfl)
-    · refine add_le_add (add_le_add (add_le_add le_rfl (mul_le_mul_right (priceNear_mono hle) _)) le_rfl) le_rfl
+    refine max_le_max le_rfl (tsub_le_tsub ?_ ?_)
+    · exact add_le_add le_rfl (mul_le_mul_right (covB_mono _ _ hle) _)
     · exact mul_le_mul_right (bellmanA_mono_u 0 x (tsub_le_tsub_left (price_mono _ _ hle) 1)) _
-    · exact add_le_add le_rfl (mul_le_mul_right (priceNear_mono hle) _)
   · unfold hExtraRate
     have hnu : ν ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top nu_le_one
     have hidx : idxRate ≠ ⊤ := ENNReal.inv_ne_top.2 (by positivity)
-    have hcc : cCoinDet x Lmax ≠ ⊤ := by
-      unfold cCoinDet
-      exact ENNReal.add_ne_top.2 ⟨ENNReal.mul_ne_top hnu (ENNReal.add_ne_top.2 ⟨ENNReal.natCast_ne_top _,
-        ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.natCast_ne_top _)⟩),
-        ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hnu⟩
-    have hinv : ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.2 (by positivity)
+    have hcovA : covA x Lmax ≠ ⊤ := by
+      unfold covA
+      exact ENNReal.add_ne_top.2 ⟨ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hidx,
+        ENNReal.mul_ne_top hnu (ENNReal.add_ne_top.2 ⟨ENNReal.natCast_ne_top _,
+          ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.natCast_ne_top _)⟩)⟩
+    have h1l : (1 : ℝ≥0∞) - landing ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
     have hdc : deltaCap B_min ≠ ⊤ := ENNReal.div_ne_top hB (by simp)
-    have hbase : ((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-        (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d) ≠ ⊤ :=
+    have hbr1 : (covA x Lmax + (x : ℝ≥0∞) * ((1 - landing) * ν + 4 * ν) + s_cap + 2 * deltaCap B_min) ≠ ⊤ :=
       ENNReal.add_ne_top.2 ⟨ENNReal.add_ne_top.2 ⟨ENNReal.add_ne_top.2
-        ⟨ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hidx, hcc⟩, ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hnu⟩,
-        ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hinv) (priceNear_ne_top d)⟩
-    exact max_ne_top
-      (ne_top_of_le_ne_top (ENNReal.add_ne_top.2 ⟨ENNReal.add_ne_top.2 ⟨hbase, hs⟩,
-        ENNReal.mul_ne_top ENNReal.ofNat_ne_top hdc⟩) tsub_le_self)
-      (ne_top_of_le_ne_top hbase tsub_le_self)
+        ⟨hcovA, ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+          (ENNReal.add_ne_top.2 ⟨ENNReal.mul_ne_top h1l hnu, ENNReal.mul_ne_top ENNReal.ofNat_ne_top hnu⟩)⟩,
+        hs⟩, ENNReal.mul_ne_top ENNReal.ofNat_ne_top hdc⟩
+    have hcovB : covB d ≠ ⊤ := by
+      unfold covB
+      exact ENNReal.add_ne_top.2 ⟨ENNReal.add_ne_top.2 ⟨ENNReal.mul_ne_top h1l hnu, hnu⟩,
+        ne_top_of_le_ne_top ENNReal.one_ne_top ((price_le_landing d).trans ForsPrice.landing_le_one)⟩
+    have hbr2 : (covA x Lmax + (x : ℝ≥0∞) * covB d) ≠ ⊤ :=
+      ENNReal.add_ne_top.2 ⟨hcovA, ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hcovB⟩
+    exact max_ne_top (ne_top_of_le_ne_top hbr1 tsub_le_self) (ne_top_of_le_ne_top hbr2 tsub_le_self)
 
 /-! ### Section 2: Bellman numeric parameters and single-step algebra helpers -/
 
@@ -672,7 +795,7 @@ theorem one_sub_probeFactor_le {p x : ℕ} (hpx : p ≤ x) (hx : (2 * x : ℝ) <
         have h1 : (1 : ℝ) ≤ spaceReal / 2 := by
           unfold spaceReal
           have : (2 : ℕ) ≤ 2 ^ digestBits := by
-            have hd : digestBits = 144 := by unfold digestBits; have h := Params.code; omega
+            have hd : digestBits = 160 := by unfold digestBits; have h := Params.code; omega
             rw [hd]; norm_num
           have h2 : (2 : ℝ) ≤ (2 ^ digestBits : ℕ) := by exact_mod_cast this
           have h2' : (2 : ℝ) ≤ (2 : ℝ) ^ digestBits := by simpa using h2
@@ -727,8 +850,8 @@ theorem survival_step_unarmed_cap {s_cap B_min : ℝ≥0∞} {x p p' r : ℕ}
     simp only [hnear, hncov, ite_false, one_mul]
     set A1 := bellmanA p (r + 1) (1 - price d)
     set A0 := bellmanA p' r (1 - price d)
-    set D1 := bellmanDelta s_cap B_min (r + 1) (price d) (priceNear d)
-    set D0 := bellmanDelta s_cap B_min r (price d) (priceNear d)
+    set D1 := bellmanDelta s_cap B_min (r + 1) (price d) ((forsTrees : ℝ≥0∞) * price d)
+    set D0 := bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d)
     by_cases hD0 : D1 = 0
     · rw [hD0, add_zero]
       calc W_s * A1 ≤ W_s * (facA * A0) := mul_le_mul_right (hA_step _) _
@@ -736,7 +859,8 @@ theorem survival_step_unarmed_cap {s_cap B_min : ℝ≥0∞} {x p p' r : ℕ}
         _ ≤ W_m * A0 := mul_le_mul_left ((mul_le_mul_left (le_self_add.trans hgap_fac) _).trans hWm) _
         _ ≤ W_m * A0 + W_u * D0 := le_self_add
     · have hA0_ge : B_min ≤ A0 := by
-        have h2 := budget_zero_le_bellmanA_of_delta_ne_zero s_cap B_min (price d) (priceNear d) hle hbp.hx1 hD0
+        have h2 := budget_zero_le_bellmanA_of_delta_ne_zero s_cap B_min (price d)
+          ((forsTrees : ℝ≥0∞) * price d) hle hbp.hx1 hD0
         rcases hp' with rfl | rfl
         · exact hbp.Bmin_le_budget.trans h2.1
         · exact hbp.Bmin_le_budget.trans h2.2
@@ -797,8 +921,8 @@ theorem survival_step_unarmed_enc {s_cap B_min : ℝ≥0∞} {x p r : ℕ}
     simp only [hnear, hncov, ite_false, one_mul]
     set A1 := bellmanA p (r + 1) (1 - price d)
     set A0 := bellmanA (p + 1) r (1 - price d)
-    set D1 := bellmanDelta s_cap B_min (r + 1) (price d) (priceNear d)
-    set D0 := bellmanDelta s_cap B_min r (price d) (priceNear d)
+    set D1 := bellmanDelta s_cap B_min (r + 1) (price d) ((forsTrees : ℝ≥0∞) * price d)
+    set D0 := bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d)
     by_cases hD0 : D1 = 0
     · rw [hD0, add_zero]
       calc W_s * A1 ≤ W_s * (probeFactor p * (1 - 1 / space) * A0) :=
@@ -810,7 +934,8 @@ theorem survival_step_unarmed_enc {s_cap B_min : ℝ≥0∞} {x p r : ℕ}
         _ ≤ W_m * A0 := mul_le_mul_left hWm _
         _ ≤ W_m * A0 + W_u * D0 := le_self_add
     · have hA0_ge : budget 0 x ≤ A0 :=
-        (budget_zero_le_bellmanA_of_delta_ne_zero s_cap B_min (price d) (priceNear d) hle hbp.hx1 hD0).1
+        (budget_zero_le_bellmanA_of_delta_ne_zero s_cap B_min (price d)
+          ((forsTrees : ℝ≥0∞) * price d) hle hbp.hx1 hD0).1
       have hB_le : B_min ≤ (1 - 1 / space) * A0 := by
         rw [← nu_eq_one_div_space]
         exact hbp.hBmin.trans (mul_le_mul_right hA0_ge _)
@@ -835,35 +960,44 @@ theorem survival_step_unarmed_enc {s_cap B_min : ℝ≥0∞} {x p r : ℕ}
 
 /-- Pointwise survival step for an unarmed `IsFleafIn` query (when `W_s ≥ wMinOf x`):
 releases enough survival from `SOnlyA` + `hExtraRate` + `FCov` to pay `baseCoefU` (non-fail part) + `SDelta`! -/
-theorem survival_step_unarmed_fleaf {s_cap B_min covCap : ℝ≥0∞} {x Lmax p r : ℕ}
+theorem survival_step_unarmed_fleaf {s_cap B_min : ℝ≥0∞} {x Lmax p r : ℕ}
     (hbp : BellmanParams x s_cap B_min) (hle : p + r + 1 ≤ x)
     {W_s W_m : ℝ≥0∞} (hWs1 : W_s ≤ 1) (hWmin : wMinOf x ≤ W_s)
     (hWm : probeFactor p * W_s ≤ W_m)
     (P : List PV) (d : Multiset View) :
     W_s * SBellmanU s_cap B_min p (r + 1) P d +
-      ν * ((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-        (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d) ≤
+      ν * (covA x Lmax + (r : ℝ≥0∞) * covB d) ≤
       W_m * SBellmanU s_cap B_min (p + 1) r P d +
-        ν * hExtraRate x Lmax s_cap B_min covCap d + ν * covCap * FCov r P d := by
-  set LHS_r : ℝ≥0∞ := (signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-    (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d
+        ν * hExtraRate x Lmax s_cap B_min d + ν * (covW x Lmax r d * FCov 0 P d) := by
+  set LHS_r : ℝ≥0∞ := covA x Lmax + (r : ℝ≥0∞) * covB d
+  have hrx : (r : ℝ≥0∞) ≤ (x : ℝ≥0∞) := by exact_mod_cast (by omega : r ≤ x)
   by_cases hcov : CoverAny P d
   · have hnear : NearAny P d := by
       obtain ⟨pv, hmem, hc⟩ := hcov
-      exact ⟨pv, hmem, ⟨0, Params.forsTrees_pos⟩, fun κ _ => hc κ⟩
+      exact ⟨pv, hmem, nearAll_of_coverAll hc⟩
     have hSB0 : SBellmanU s_cap B_min p (r + 1) P d = 0 := by
       unfold SBellmanU SOnlyA SDelta
       rw [ite_eq_left hcov, ite_eq_left hnear, zero_mul, zero_mul, add_zero]
-    have hFC1 : FCov r P d = 1 := by unfold FCov SCov; rw [ite_eq_left hcov, zero_mul, tsub_zero]
+    have hFC1 : FCov 0 P d = 1 := by unfold FCov SCov; rw [ite_eq_left hcov, zero_mul, tsub_zero]
     rw [hSB0, mul_zero, zero_add, hFC1, mul_one]
-    have hrate_cov : LHS_r ≤ covCap + hExtraRate x Lmax s_cap B_min covCap d := by
-      refine le_add_tsub.trans (add_le_add le_rfl ?_)
-      unfold hExtraRate; exact le_max_right _ _
+    have hwA_le1 : wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) ≤ 1 := by
+      have hw1 : wMinOf x ≤ 1 := pow_le_one' (probeFactor_le_one x hbp.hx1) _
+      have hpf1 : probeFactor x ≤ 1 := probeFactor_le_one x hbp.hx1
+      have hA1 : bellmanA 0 x (1 - price d) ≤ 1 := bellmanA_le_one 0 x _ (by simpa using hbp.hx1)
+      exact mul_le_one' (mul_le_one' hw1 hpf1) hA1
+    have hrate_cov : LHS_r ≤ covW x Lmax r d + hExtraRate x Lmax s_cap B_min d := by
+      by_cases h1 : LHS_r ≤ 1
+      · unfold covW; rw [min_eq_right h1]; exact le_self_add
+      · unfold covW; rw [min_eq_left (le_of_not_ge h1)]
+        calc LHS_r ≤ 1 + (LHS_r - 1) := le_add_tsub
+          _ ≤ 1 + ((covA x Lmax + (x : ℝ≥0∞) * covB d) - wMinOf x * probeFactor x * bellmanA 0 x (1 - price d)) :=
+              add_le_add le_rfl (tsub_le_tsub (add_le_add le_rfl (mul_le_mul_left hrx _)) hwA_le1)
+          _ ≤ 1 + hExtraRate x Lmax s_cap B_min d := add_le_add le_rfl (le_max_right _ _)
     calc ν * LHS_r
-        ≤ ν * (covCap + hExtraRate x Lmax s_cap B_min covCap d) := mul_le_mul_right hrate_cov _
-      _ = ν * hExtraRate x Lmax s_cap B_min covCap d + ν * covCap := by ring
+        ≤ ν * (covW x Lmax r d + hExtraRate x Lmax s_cap B_min d) := mul_le_mul_right hrate_cov _
+      _ = ν * hExtraRate x Lmax s_cap B_min d + ν * covW x Lmax r d := by ring
       _ ≤ W_m * SBellmanU s_cap B_min (p + 1) r P d +
-            ν * hExtraRate x Lmax s_cap B_min covCap d + ν * covCap := by
+            ν * hExtraRate x Lmax s_cap B_min d + ν * covW x Lmax r d := by
             rw [add_assoc]; exact le_add_self
   have hb : (p + r + 1 : ℝ) < spaceReal := by
     have : ((p + r + 1 : ℕ) : ℝ) ≤ x := by exact_mod_cast hle
@@ -873,39 +1007,10 @@ theorem survival_step_unarmed_fleaf {s_cap B_min covCap : ℝ≥0∞} {x Lmax p 
   have hpf1 : probeFactor p ≤ 1 := probeFactor_le_one p (by
     have hp_le : (p : ℝ) ≤ x := by exact_mod_cast hpx
     linarith [hbp.hx1])
-  -- Bound `W_s * SDelta (r+1)` in terms of `W_m * SDelta r` + `ν * (s_cap + 2 * deltaCap)`
-  have hD_le : W_s * SDelta s_cap B_min (r + 1) P d ≤
-      W_m * SDelta s_cap B_min r P d + ν * (s_cap + 2 * deltaCap B_min) := by
-    unfold SDelta
-    by_cases hnear : NearAny P d
-    · rw [ite_eq_left hnear, zero_mul, mul_zero]; exact bot_le
-    · rw [ite_eq_right hnear, one_mul, one_mul]
-      set D0 := bellmanDelta s_cap B_min r (price d) (priceNear d)
-      have hDcap : D0 ≤ deltaCap B_min :=
-        bellmanDelta_le_wots_cap s_cap B_min _ _ neighborBound_succ_mul_nu_le_one r
-      have h1pf : 1 - probeFactor p ≤ 2 * ν := one_sub_probeFactor_le hpx hbp.hx
-      calc W_s * bellmanDelta s_cap B_min (r + 1) (price d) (priceNear d)
-          ≤ W_s * (D0 + s_cap * ν) := mul_le_mul_right (bellmanDelta_step_le_cap s_cap B_min r _ _) _
-        _ = W_s * ((probeFactor p + (1 - probeFactor p)) * D0 + s_cap * ν) := by
-            rw [add_tsub_cancel_of_le hpf1, one_mul]
-        _ = (probeFactor p * W_s) * D0 + W_s * (s_cap * ν + (1 - probeFactor p) * D0) := by ring
-        _ ≤ W_m * D0 + 1 * (s_cap * ν + (2 * ν) * deltaCap B_min) :=
-            add_le_add (mul_le_mul_left hWm _) (mul_le_mul' hWs1 (add_le_add le_rfl (mul_le_mul' h1pf hDcap)))
-        _ = W_m * D0 + ν * (s_cap + 2 * deltaCap B_min) := by ring
-  -- Bound `cBase + (x/2^a)*priceNear + s_cap + 2*deltaCap` using `hExtraRate` + `wMin*probeFactor x*bellmanA 0 x`
-  have hrate_split : LHS_r + (s_cap + 2 * deltaCap B_min) ≤
-      wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min covCap d := by
-    refine le_trans ?_ (add_le_add le_rfl (show _ ≤ hExtraRate x Lmax s_cap B_min covCap d from le_max_left _ _))
-    have heq : LHS_r + (s_cap + 2 * deltaCap B_min) =
-        ((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-          (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear d + s_cap + 2 * deltaCap B_min) := by
-      dsimp only [LHS_r]; ring
-    rw [heq]
-    exact le_add_tsub
   -- Compare `wMinOf x * probeFactor x * bellmanA 0 x (1 - price d)` against `SOnlyA (p+1) r` (since `¬CoverAny P d`)
   have hA_split : W_s * SOnlyA p (r + 1) P d +
       ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d)) ≤
-      W_m * SOnlyA (p + 1) r P d + ν * covCap * FCov r P d := by
+      W_m * SOnlyA (p + 1) r P d + ν * (covW x Lmax r d * FCov 0 P d) := by
     have hS1 : SOnlyA p (r + 1) P d = bellmanA p (r + 1) (1 - price d) := by
       unfold SOnlyA; rw [ite_eq_right hcov, one_mul]
     have hS0 : SOnlyA (p + 1) r P d = bellmanA (p + 1) r (1 - price d) := by
@@ -928,24 +1033,89 @@ theorem survival_step_unarmed_fleaf {s_cap B_min covCap : ℝ≥0∞} {x Lmax p 
       _ = (probeFactor p * W_s) * bellmanA (p + 1) r (1 - price d) := by
           rw [nu_eq_one_div_space, tsub_add_cancel_of_le (by rw [← nu_eq_one_div_space]; exact nu_le_one), mul_one]
       _ ≤ W_m * bellmanA (p + 1) r (1 - price d) := mul_le_mul_left hWm _
-      _ ≤ W_m * bellmanA (p + 1) r (1 - price d) + ν * covCap * FCov r P d := le_self_add
-  unfold SBellmanU
-  calc W_s * (SOnlyA p (r + 1) P d + SDelta s_cap B_min (r + 1) P d) + ν * LHS_r
-      = W_s * SOnlyA p (r + 1) P d + W_s * SDelta s_cap B_min (r + 1) P d + ν * LHS_r := by ring
-    _ ≤ W_s * SOnlyA p (r + 1) P d + (W_m * SDelta s_cap B_min r P d + ν * (s_cap + 2 * deltaCap B_min)) +
-          ν * LHS_r := add_le_add (add_le_add le_rfl hD_le) le_rfl
-    _ = W_s * SOnlyA p (r + 1) P d + ν * (LHS_r + (s_cap + 2 * deltaCap B_min)) +
-          W_m * SDelta s_cap B_min r P d := by ring
-    _ ≤ W_s * SOnlyA p (r + 1) P d +
-          ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min covCap d) +
-          W_m * SDelta s_cap B_min r P d := add_le_add (add_le_add le_rfl (mul_le_mul_right hrate_split _)) le_rfl
-    _ = (W_s * SOnlyA p (r + 1) P d + ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d))) +
-          W_m * SDelta s_cap B_min r P d + ν * hExtraRate x Lmax s_cap B_min covCap d := by ring
-    _ ≤ (W_m * SOnlyA (p + 1) r P d + ν * covCap * FCov r P d) +
-          W_m * SDelta s_cap B_min r P d + ν * hExtraRate x Lmax s_cap B_min covCap d :=
-        add_le_add (add_le_add hA_split le_rfl) le_rfl
-    _ = W_m * (SOnlyA (p + 1) r P d + SDelta s_cap B_min r P d) +
-          ν * hExtraRate x Lmax s_cap B_min covCap d + ν * covCap * FCov r P d := by ring
+      _ ≤ W_m * bellmanA (p + 1) r (1 - price d) + ν * (covW x Lmax r d * FCov 0 P d) := le_self_add
+  by_cases h3p : 3 * ν ≤ price d
+  · -- When `price d ≥ 3 * ν`, `SDelta (r + 1) P d = 0` so ZERO `s_cap + 2 * deltaCap` is paid!
+    have hr1_le : (2 * ((r + 1 : ℕ) : ℝ)) ≤ spaceReal := by
+      have : ((r + 1 : ℕ) : ℝ) ≤ x := by exact_mod_cast (by omega : r + 1 ≤ x)
+      linarith [hbp.hx]
+    have hD0 : SDelta s_cap B_min (r + 1) P d = 0 := by
+      unfold SDelta
+      rw [bellmanDelta_eq_zero_of_three_nu_le s_cap B_min _ h3p (r + 1) hr1_le, mul_zero]
+    have hrate_split : LHS_r ≤
+        wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min d :=
+      calc LHS_r ≤ covA x Lmax + (x : ℝ≥0∞) * covB d := add_le_add le_rfl (mul_le_mul_left hrx _)
+        _ ≤ wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) +
+            ((covA x Lmax + (x : ℝ≥0∞) * covB d) - wMinOf x * probeFactor x * bellmanA 0 x (1 - price d)) := le_add_tsub
+        _ ≤ wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min d :=
+            add_le_add le_rfl (le_max_right _ _)
+    unfold SBellmanU
+    rw [hD0, add_zero]
+    calc W_s * SOnlyA p (r + 1) P d + ν * LHS_r
+        ≤ W_s * SOnlyA p (r + 1) P d +
+            ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min d) :=
+          add_le_add le_rfl (mul_le_mul_right hrate_split _)
+      _ = (W_s * SOnlyA p (r + 1) P d + ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d))) +
+            ν * hExtraRate x Lmax s_cap B_min d := by ring
+      _ ≤ (W_m * SOnlyA (p + 1) r P d + ν * (covW x Lmax r d * FCov 0 P d)) +
+            ν * hExtraRate x Lmax s_cap B_min d := add_le_add hA_split le_rfl
+      _ ≤ W_m * (SOnlyA (p + 1) r P d + SDelta s_cap B_min r P d) +
+            ν * hExtraRate x Lmax s_cap B_min d + ν * (covW x Lmax r d * FCov 0 P d) := by
+          rw [mul_add]; exact (le_of_eq (by ring)).trans (add_le_add (add_le_add le_self_add le_rfl) le_rfl)
+  · -- When `price d < 3 * ν`, bound `SDelta` step by `s_cap + 2 * deltaCap` and use branch 1 of `hExtraRate`!
+    have hp_lt : price d ≤ 3 * ν := le_of_not_ge h3p
+    have hD_le : W_s * SDelta s_cap B_min (r + 1) P d ≤
+        W_m * SDelta s_cap B_min r P d + ν * (s_cap + 2 * deltaCap B_min) := by
+      unfold SDelta
+      by_cases hnear : NearAny P d
+      · rw [ite_eq_left hnear, zero_mul, mul_zero]; exact bot_le
+      · rw [ite_eq_right hnear, one_mul, one_mul]
+        set D0 := bellmanDelta s_cap B_min r (price d) ((forsTrees : ℝ≥0∞) * price d)
+        have hDcap : D0 ≤ deltaCap B_min :=
+          bellmanDelta_le_wots_cap s_cap B_min _ _ neighborBound_succ_mul_nu_le_one r
+        have h1pf : 1 - probeFactor p ≤ 2 * ν := one_sub_probeFactor_le hpx hbp.hx
+        calc W_s * bellmanDelta s_cap B_min (r + 1) (price d) ((forsTrees : ℝ≥0∞) * price d)
+            ≤ W_s * (D0 + s_cap * ν) := mul_le_mul_right (bellmanDelta_step_le_cap s_cap B_min r _ _) _
+          _ = W_s * ((probeFactor p + (1 - probeFactor p)) * D0 + s_cap * ν) := by
+              rw [add_tsub_cancel_of_le hpf1, one_mul]
+          _ = (probeFactor p * W_s) * D0 + W_s * (s_cap * ν + (1 - probeFactor p) * D0) := by ring
+          _ ≤ W_m * D0 + 1 * (s_cap * ν + (2 * ν) * deltaCap B_min) :=
+              add_le_add (mul_le_mul_left hWm _) (mul_le_mul' hWs1 (add_le_add le_rfl (mul_le_mul' h1pf hDcap)))
+          _ = W_m * D0 + ν * (s_cap + 2 * deltaCap B_min) := by ring
+    have hcovB_le : covB d ≤ (1 - landing) * ν + 4 * ν := by
+      unfold covB
+      calc (1 - landing) * ν + ν + price d ≤ (1 - landing) * ν + ν + 3 * ν := add_le_add le_rfl hp_lt
+        _ = (1 - landing) * ν + 4 * ν := by ring
+    have hA_3le : bellmanA 0 x (1 - 3 * ν) ≤ bellmanA 0 x (1 - price d) :=
+      bellmanA_mono_u 0 x (tsub_le_tsub_left hp_lt 1)
+    have hrate_split : LHS_r + (s_cap + 2 * deltaCap B_min) ≤
+        wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min d := by
+      calc LHS_r + (s_cap + 2 * deltaCap B_min)
+          ≤ (covA x Lmax + (x : ℝ≥0∞) * ((1 - landing) * ν + 4 * ν)) + (s_cap + 2 * deltaCap B_min) :=
+            add_le_add (add_le_add le_rfl (mul_le_mul' hrx hcovB_le)) le_rfl
+        _ = covA x Lmax + (x : ℝ≥0∞) * ((1 - landing) * ν + 4 * ν) + s_cap + 2 * deltaCap B_min := by ring
+        _ ≤ wMinOf x * probeFactor x * bellmanA 0 x (1 - 3 * ν) +
+            ((covA x Lmax + (x : ℝ≥0∞) * ((1 - landing) * ν + 4 * ν) + s_cap + 2 * deltaCap B_min) -
+              wMinOf x * probeFactor x * bellmanA 0 x (1 - 3 * ν)) := le_add_tsub
+        _ ≤ wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min d :=
+            add_le_add (mul_le_mul_right hA_3le _) (le_max_left _ _)
+    unfold SBellmanU
+    calc W_s * (SOnlyA p (r + 1) P d + SDelta s_cap B_min (r + 1) P d) + ν * LHS_r
+        = W_s * SOnlyA p (r + 1) P d + W_s * SDelta s_cap B_min (r + 1) P d + ν * LHS_r := by ring
+      _ ≤ W_s * SOnlyA p (r + 1) P d + (W_m * SDelta s_cap B_min r P d + ν * (s_cap + 2 * deltaCap B_min)) +
+            ν * LHS_r := add_le_add (add_le_add le_rfl hD_le) le_rfl
+      _ = W_s * SOnlyA p (r + 1) P d + ν * (LHS_r + (s_cap + 2 * deltaCap B_min)) +
+            W_m * SDelta s_cap B_min r P d := by ring
+      _ ≤ W_s * SOnlyA p (r + 1) P d +
+            ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d) + hExtraRate x Lmax s_cap B_min d) +
+            W_m * SDelta s_cap B_min r P d := add_le_add (add_le_add le_rfl (mul_le_mul_right hrate_split _)) le_rfl
+      _ = (W_s * SOnlyA p (r + 1) P d + ν * (wMinOf x * probeFactor x * bellmanA 0 x (1 - price d))) +
+            W_m * SDelta s_cap B_min r P d + ν * hExtraRate x Lmax s_cap B_min d := by ring
+      _ ≤ (W_m * SOnlyA (p + 1) r P d + ν * (covW x Lmax r d * FCov 0 P d)) +
+            W_m * SDelta s_cap B_min r P d + ν * hExtraRate x Lmax s_cap B_min d :=
+          add_le_add (add_le_add hA_split le_rfl) le_rfl
+      _ = W_m * (SOnlyA (p + 1) r P d + SDelta s_cap B_min r P d) +
+            ν * hExtraRate x Lmax s_cap B_min d + ν * (covW x Lmax r d * FCov 0 P d) := by ring
 
 /-! ### Section 3: Sign-call preservation (`CalmB`) of `coreWeightB`, `Armed`, `CoreLB`, `JointDebtBound` -/
 
@@ -1226,7 +1396,7 @@ end SignCoreWeightB
 section GoodBellman
 
 variable (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞) (Fail : Finset (Fin (2 ^ subtreeHeight)))
-  (x Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞)
+  (x Lmax : ℕ) (s_cap B_min : ℝ≥0∞)
   (model : HiddenRows.Model HashInput HashOutput Address Coordinate)
 
 theorem finalBellman_le_one (R : List Coordinate)
@@ -1307,7 +1477,7 @@ theorem finalBellman_le_split (R : List Coordinate) (F_arm : Set FIn) (y : ℕ)
       · exact Or.inl (Or.inr (Or.inl hw))
       · exact Or.inl (Or.inr (Or.inr ⟨f, Or.inr hnr, hf⟩))
       · rcases ha4 with ⟨index, κ, leaf, hmem, v, hfct, hrec⟩ |
-          ⟨hval', digest, hdig, hland, huns, κ, ⟨v, hfct, hrec⟩, _hsib, hcov⟩ |
+          ⟨hval', digest, hdig, hland, huns, κ, ⟨v, hfct, hrec⟩, hsib, hcov⟩ |
           ⟨f, g, hrel, hf, hrf, hg, hrg⟩
         · set f : FIn := ⟨index, κ, leaf, v⟩
           by_cases hfa : f ∈ F_arm
@@ -1317,7 +1487,7 @@ theorem finalBellman_le_split (R : List Coordinate) (F_arm : Set FIn) (y : ℕ)
           by_cases hfa : f ∈ F_arm
           · exact Or.inl (Or.inr (Or.inr ⟨f, Or.inl hfa, hfct⟩))
           · exact Or.inr ⟨outcome, hres, hval, Or.inr (Or.inl ⟨f, hfa, hrec, hfct, hval', digest, hdig,
-              hland, huns, rfl, rfl, hcov⟩)⟩
+              hland, huns, rfl, rfl, hsib, hcov⟩)⟩
         · by_cases hfa : f ∈ F_arm
           · exact Or.inl (Or.inr (Or.inr ⟨f, Or.inl hfa, hf⟩))
           · by_cases hga : g ∈ F_arm
@@ -1384,7 +1554,7 @@ theorem allPV_sign {m : Message} {s s' : State} {P : List Pair} (hP : PInv K.p d
 theorem one_le_potBellman_of_cw_zero {s : State} {F_arm : Set FIn} {P : List Pair} {Ms : List Message}
     {L : QueryLog SigningSpec} {d : Multiset View} {R : List Coordinate} {p y : ℕ}
     (h0 : coreWeight K s F_arm = 0) :
-    1 ≤ potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y := by
+    1 ≤ potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y := by
   have hcb0 : coreWeightB K s F_arm y = 0 := by unfold coreWeightB; rw [h0, zero_mul]
   unfold potBellman
   refine le_trans ?_ le_self_add
@@ -1402,7 +1572,7 @@ theorem one_le_potBellman_of_cw_zero {s : State} {F_arm : Set FIn} {P : List Pai
 theorem one_le_potBellman_of_hasFail {s : State} {F_arm : Set FIn} {P : List Pair} {Ms : List Message}
     {L : QueryLog SigningSpec} {d : Multiset View} {R : List Coordinate} {p y : ℕ}
     (hL : ¬signatureLimit < L.length) (hf : HasFailPV Fail (livePV K.p data s L P)) :
-    1 ≤ potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y := by
+    1 ≤ potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y := by
   unfold potBellman
   rw [ite_eq_right hL, ite_eq_left hf]
   exact le_self_add.trans (le_self_add.trans (le_self_add.trans (le_self_add.trans (le_self_add.trans
@@ -1411,19 +1581,19 @@ theorem one_le_potBellman_of_hasFail {s : State} {F_arm : Set FIn} {P : List Pai
 theorem one_le_potBellman_of_lam {s : State} {F_arm : Set FIn} {P : List Pair} {Ms : List Message}
     {L : QueryLog SigningSpec} {d : Multiset View} {R : List Coordinate} {p y : ℕ}
     (hlam : 1 ≤ lam Lmax (livePairs L P).length y) :
-    1 ≤ potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y := by
+    1 ≤ potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y := by
   unfold potBellman
   exact hlam.trans le_add_self
 
 theorem goodBellman_draw (L : QueryLog SigningSpec) (draw : ℕ)
     (next : Fin (draw + 1) → OracleComp CostSpec HiddenBridge.Outcome) (y : ℕ)
-    (h : ∀ v, GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (next v) y) :
-    GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L
+    (h : ∀ v, GoodBellman K data wbar Fail x Lmax s_cap B_min model L (next v) y) :
+    GoodBellman K data wbar Fail x Lmax s_cap B_min model L
       (liftM (CostSpec.query (.inl (.inl draw))) >>= next) y := by
   intro budget s F_arm P Ms d R m p hB
   rw [interp_draw, OracleComp.tsum_prEvent_bind_mul]
   calc _ ≤ ∑' v, Pr{let z ← (liftM (unifSpec.query draw) : ProbComp (Fin (draw + 1)))}[z = v] *
-        potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y :=
+        potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y :=
         tsum_le_tsum fun v => mul_le_mul_right (h v budget s F_arm P Ms d R m p hB) _
     _ ≤ _ := by
         rw [ENNReal.tsum_mul_right]
@@ -1431,7 +1601,7 @@ theorem goodBellman_draw (L : QueryLog SigningSpec) (draw : ℕ)
 
 theorem goodBellman_pure (hw : wbar ≤ 1) (hbp : BellmanParams x s_cap B_min)
     (L : QueryLog SigningSpec) (forgery : SignedMessage) (verified : Bool) (y : ℕ) :
-    GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (pure (forgery, L, verified)) y := by
+    GoodBellman K data wbar Fail x Lmax s_cap B_min model L (pure (forgery, L, verified)) y := by
   intro budget s F_arm P Ms d R m p hB
   rw [interp_pure, OracleComp.tsum_prEvent_pure_mul]
   have hpy_lt : (p + y : ℝ) < spaceReal := by
@@ -1463,7 +1633,7 @@ theorem goodBellman_pure (hw : wbar ≤ 1) (hbp : BellmanParams x s_cap B_min)
     · exact SBellmanU_le_one s_cap B_min p y hpy_lt [] 0
   · by_cases hfl : HasFailPV Fail (livePV K.p data s L P)
     · exact (mul_le_one' cHit_le_one (finalBellman_le_one K data R _)).trans
-        (one_le_potBellman_of_hasFail K data wbar Fail x Lmax s_cap B_min covCap hL hfl)
+        (one_le_potBellman_of_hasFail K data wbar Fail x Lmax s_cap B_min hL hfl)
     · refine (finalBellman_le_split K data R F_arm y ((some (forgery, L, verified), [], [], []), s)).trans ?_
       simp only [List.append_nil]
       have ha4_le : finalA4Unarmed K data.root F_arm (some (forgery, L, verified)) R s ≤
@@ -1715,8 +1885,7 @@ theorem baseCoefU_le_termP (hw : wbar ≤ 1) {s : State} {P : List Pair} {Ms : L
     (hLC : LiveCachedInv K.p data x Ms L s y) (hℓ : (livePairs L P).length ≤ Lmax) (hyx : y ≤ x) :
     baseCoefU K data wbar Fail s Ms L d y ≤
       termP K.p data wbar s Ms L
-        (fun _ e => (signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-          (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear e)
+        (fun _ e => covA x Lmax + (y : ℝ≥0∞) * covB e)
         (livePV K.p data s L P) d (signatureLimit - L.length) y +
       failCoefU x * failMass Fail := by
   set n := signatureLimit - L.length with hn
@@ -1726,41 +1895,42 @@ theorem baseCoefU_le_termP (hw : wbar ≤ 1) {s : State} {P : List Pair} {Ms : L
     rw [mul_add]
     have hnle : (n : ℝ≥0∞) ≤ (signatureLimit : ℝ≥0∞) := by exact_mod_cast Nat.sub_le signatureLimit L.length
     exact add_le_add (mul_le_mul_left hnle _) (mul_le_mul_left hnle _)
-  have hcoin : coinRiskF K data s Ms L y ≤ cCoinDet x Lmax := coinRiskF_le_det K data hP hM hLC hℓ
+  have hcoin : coinRiskF K data s Ms L y ≤
+      ν * ((x : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * ((1 - landing) * ν) :=
+    coinRiskF_le_det K data hP hM hLC hℓ
   have hnear : nearFutRisk K data wbar Fail s Ms L d y ≤
-      (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-        termP K.p data wbar s Ms L (fun _ e => priceNear e) Ppv d n y +
-      ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞)) * failMass Fail := by
+      (y : ℝ≥0∞) * termP K.p data wbar s Ms L (fun _ e => price e) Ppv d n y +
+      ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞)) * failMass Fail := by
     unfold nearFutRisk potG coreG hValueG
     simp only [false_or, hL, ite_false, List.map_nil, List.sum_nil, zero_add]
-    have hpn_eq : excessW witnessNearU 0 = priceNear := funext fun e => by unfold excessW priceNear; simp
-    rw [hpn_eq, ← termP_of_indep s Ms L priceNear Ppv d n y]
+    have hpn_eq : excessW witness 0 = price := funext fun e => by unfold excessW priceW price; simp
+    rw [hpn_eq, ← termP_of_indep s Ms L price Ppv d n y]
     have hy_le : (y : ℝ≥0∞) ≤ (x : ℝ≥0∞) := by exact_mod_cast hyx
     have hn_le : (n : ℝ≥0∞) ≤ (signatureLimit : ℝ≥0∞) := by exact_mod_cast Nat.sub_le signatureLimit L.length
-    calc ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-          ((y : ℝ≥0∞) * (termP K.p data wbar s Ms L (fun _ e => priceNear e) Ppv d n y + failMass Fail) +
-            (n : ℝ≥0∞) * failMass Fail)
-        ≤ ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-          ((x : ℝ≥0∞) * (termP K.p data wbar s Ms L (fun _ e => priceNear e) Ppv d n y + failMass Fail) +
-            (signatureLimit : ℝ≥0∞) * failMass Fail) := by gcongr
+    calc (y : ℝ≥0∞) * (termP K.p data wbar s Ms L (fun _ e => price e) Ppv d n y + failMass Fail) +
+          (n : ℝ≥0∞) * failMass Fail
+        = (y : ℝ≥0∞) * termP K.p data wbar s Ms L (fun _ e => price e) Ppv d n y +
+          (y : ℝ≥0∞) * failMass Fail + (n : ℝ≥0∞) * failMass Fail := by ring
+      _ ≤ (y : ℝ≥0∞) * termP K.p data wbar s Ms L (fun _ e => price e) Ppv d n y +
+          (x : ℝ≥0∞) * failMass Fail + (signatureLimit : ℝ≥0∞) * failMass Fail := by gcongr
       _ = _ := by ring
   have hterm_eq : termP K.p data wbar s Ms L
-        (fun _ e => (signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-          (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear e) Ppv d n y =
-      ((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν) +
-        (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-          termP K.p data wbar s Ms L (fun _ e => priceNear e) Ppv d n y := by
-    rw [termP_add, termP_const hw, termP_const_mul]
+        (fun _ e => covA x Lmax + (y : ℝ≥0∞) * covB e) Ppv d n y =
+      (covA x Lmax + (y : ℝ≥0∞) * ((1 - landing) * ν + ν)) +
+        (y : ℝ≥0∞) * termP K.p data wbar s Ms L (fun _ e => price e) Ppv d n y := by
+    have hrew : (fun (_ : List PV) (e : Multiset View) => covA x Lmax + (y : ℝ≥0∞) * covB e) =
+        fun _ e => (covA x Lmax + (y : ℝ≥0∞) * ((1 - landing) * ν + ν)) + (y : ℝ≥0∞) * price e :=
+      funext fun _ => funext fun e => by unfold covB; ring
+    rw [hrew, termP_add, termP_const hw, termP_const_mul]
   unfold baseCoefU failCoefU
   rw [hterm_eq]
-  have hy_le : (y : ℝ≥0∞) ≤ (x : ℝ≥0∞) := by exact_mod_cast hyx
+  unfold covA
   calc sigIdxRisk Fail L + coinRiskF K data s Ms L y + nearFutRisk K data wbar Fail s Ms L d y + (y : ℝ≥0∞) * ν
       ≤ ((signatureLimit : ℝ≥0∞) * idxRate + (signatureLimit : ℝ≥0∞) * failMass Fail) +
-        cCoinDet x Lmax +
-        ((x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ *
-          termP K.p data wbar s Ms L (fun _ e => priceNear e) Ppv d n y +
-          ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞)) * failMass Fail) +
-        (x : ℝ≥0∞) * ν := add_le_add (add_le_add (add_le_add hsig hcoin) hnear) (mul_le_mul_left hy_le _)
+        (ν * ((x : ℝ≥0∞) + ((H0.scanM - 1 : ℕ) : ℝ≥0∞) * (Lmax : ℝ≥0∞)) + (y : ℝ≥0∞) * ((1 - landing) * ν)) +
+        ((y : ℝ≥0∞) * termP K.p data wbar s Ms L (fun _ e => price e) Ppv d n y +
+          ((x : ℝ≥0∞) + (signatureLimit : ℝ≥0∞)) * failMass Fail) +
+        (y : ℝ≥0∞) * ν := add_le_add (add_le_add (add_le_add hsig hcoin) hnear) le_rfl
     _ = _ := by ring
 
 /-- Non-digest ordinary step helper: proves `BellmanInv` preservation for every outcome `r` of
@@ -2047,7 +2217,7 @@ theorem termP_notNear_le_cNearDrop (hw : wbar ≤ 1) {s : State} {P : List Pair}
     intro n' I P' e hmem he
     have h0 : ∀ e', d ≤ e' → G0 P' e' = 0 := fun e' he' => by
       dsimp only [G0]
-      have hna : NearAny P' e' := ⟨pv, hmem, let ⟨κ, hκ⟩ := hnear_pv; ⟨κ, fun κ' hne => treeCovered_mono he' (hκ κ' hne)⟩⟩
+      have hna : NearAny P' e' := ⟨pv, hmem, nearAll_monoD he' hnear_pv⟩
       rw [ite_eq_left hna]
     have hfresh0 : ∀ m e', d ≤ e' → fresh Finset.univ (G0 P') m e' = 0 := by
       intro m
@@ -2543,11 +2713,11 @@ theorem ordinary_fleaf_survival
             · unfold SDelta; rw [ite_eq_left hN', zero_mul, mul_zero]; exact bot_le
             · rw [ite_eq_left ⟨hN.1, hN.2, hN'⟩]
               unfold SDelta; rw [ite_eq_right hN', one_mul, one_mul]
-              set D0 := bellmanDelta s_cap B_min y (price e) (priceNear e)
+              set D0 := bellmanDelta s_cap B_min y (price e) ((forsTrees : ℝ≥0∞) * price e)
               have hDcap : D0 ≤ deltaCap B_min :=
                 bellmanDelta_le_wots_cap s_cap B_min _ _ neighborBound_succ_mul_nu_le_one y
               rw [hWu_eq_Wm]
-              calc Ws * bellmanDelta s_cap B_min (y + 1) (price e) (priceNear e)
+              calc Ws * bellmanDelta s_cap B_min (y + 1) (price e) ((forsTrees : ℝ≥0∞) * price e)
                   ≤ Ws * (D0 + s_cap * ν) := mul_le_mul_right (bellmanDelta_step_le_cap s_cap B_min y _ _) _
                 _ = Ws * ((probeFactor p * (1 - 1 / space) + (1 - probeFactor p * (1 - 1 / space))) * D0 + s_cap * ν) := by
                     rw [add_tsub_cancel_of_le hpf_fresh_le1, one_mul]
@@ -3006,19 +3176,19 @@ theorem goodBellman_ordinary_cached
     (hB : BellmanInv K data x model s F_arm P Ms L d R m p (y + 1)) (hw : wbar ≤ 1)
     (hpy_lt : (p + y + 1 : ℝ) < spaceReal)
     (hprice_props : MonoFin price) (hgNew_props : MonoFin (gNew B_min))
-    (hExtra_props : MonoFin (hExtraRate x Lmax s_cap B_min covCap))
+    (hExtra_props : MonoFin (hExtraRate x Lmax s_cap B_min))
     (hlen : (livePairs L P).length ≤ Lmax)
     (hfail_sc : ¬(¬signatureLimit < L.length ∧ HasFailPV Fail (livePV K.p data s L P)))
     (hW_ge_min : wMinOf x ≤ coreWeight K s F_arm) (hnw : ¬K.WotsBad s)
     (hnew : ¬∃ (q : Pair) (call : DigestCall), qx = ForsPotential.pblk K.p data q call ∧
       s.cache (ForsPotential.pblk K.p data q firstCall) = none) :
     ∑' r, Pr{let z ← ordinaryStep model qx s.known s}[z = r] *
-        potBellman K data wbar Fail x Lmax s_cap B_min covCap r.2
+        potBellman K data wbar Fail x Lmax s_cap B_min r.2
           (if decide (K.Armed s ∨ (¬signatureLimit < L.length ∧ NearAny (livePV K.p data s L P) d)) then
             (if h : ∃ f : FIn, qx = f.input K.p ∧ s.cache qx = none ∧ s.known f.inC = none then insert h.choose F_arm
               else F_arm)
           else F_arm) P Ms L d R (p + 1) y ≤
-      potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p (y + 1) := by
+      potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p (y + 1) := by
   set ℓ := (livePairs L P).length with hℓ
   set Ppv := livePV K.p data s L P with hPpv
   set n := signatureLimit - L.length with hn
@@ -3111,9 +3281,9 @@ theorem goodBellman_ordinary_cached
       termP K.p data wbar r.2 Ms L (FOnlyA (p + 1) y) Ppv d n y = termP K.p data wbar s Ms L (FOnlyA (p + 1) y) Ppv d n y ∧
       termP K.p data wbar r.2 Ms L (FBellmanU s_cap B_min (p + 1) y) Ppv d n y =
         termP K.p data wbar s Ms L (FBellmanU s_cap B_min (p + 1) y) Ppv d n y ∧
-      termP K.p data wbar r.2 Ms L (FCov y) Ppv d n y = termP K.p data wbar s Ms L (FCov y) Ppv d n y ∧
-      termO K.p data wbar r.2 Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y =
-        termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y ∧
+      termP K.p data wbar r.2 Ms L (FCovW x Lmax y) Ppv d n y = termP K.p data wbar s Ms L (FCovW x Lmax y) Ppv d n y ∧
+      termO K.p data wbar r.2 Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y =
+        termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y ∧
       termO K.p data wbar r.2 Ms L (fun _ => False) (gNew B_min) d n y =
         termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d n y ∧
       termO K.p data wbar r.2 Ms L (fun _ => False) price d n y =
@@ -3124,19 +3294,36 @@ theorem goodBellman_ordinary_cached
       termP_congr_state hbl hcalls Ms L _ Ppv d n y,
       termP_congr_state hbl hcalls Ms L _ Ppv d n y,
       termP_congr_state hbl hcalls Ms L _ Ppv d n y,
-      termO_blocks wbar hbl hcalls Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y,
+      termO_blocks wbar hbl hcalls Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y,
       termO_blocks wbar hbl hcalls Ms L (fun _ => False) (gNew B_min) d n y,
       termO_blocks wbar hbl hcalls Ms L (fun _ => False) price d n y⟩
   -- Replace `r.2` by `s` in all digest-only terms using support congruence
   set T_A1 := termP K.p data wbar s Ms L (FOnlyA (p + 1) y) Ppv d n y
   set T_U1 := termP K.p data wbar s Ms L (FBellmanU s_cap B_min (p + 1) y) Ppv d n y
-  set T_Cov0 := termP K.p data wbar s Ms L (FCov y) Ppv d n y
-  set T_Ext0 := termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y
+  set T_Cov0 := termP K.p data wbar s Ms L (FCovW x Lmax y) Ppv d n y
+  set T_CovStep := termP K.p data wbar s Ms L (fun P' e => covW x Lmax y e * FCov 0 P' e) Ppv d n y
+  set T_Ext0 := termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y
   set T_gN0 := termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d n y
   set T_pr0 := termO K.p data wbar s Ms L (fun _ => False) price d n y
-  have hT_Cov_le : T_Cov0 ≤ termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1) :=
-    (termP_le_of_le s Ms L (FCov_h1 y) Ppv d n y).trans (termP_mono_k hw (FCov_monoP (y + 1)) s Ms L Ppv d n (Nat.le_succ y))
-  have hT_Ext_le : T_Ext0 ≤ termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1) :=
+  have hy1x : y + 1 ≤ x := by have := hB.hpy; omega
+  have hx_ne0 : (x : ℝ≥0∞) ≠ 0 := by exact_mod_cast (by omega : x ≠ 0)
+  have hT_Cov_comb : (x : ℝ≥0∞) * (ν * T_Cov0) + ν * T_CovStep ≤
+      (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n (y + 1)) := by
+    have hsucc_le : T_Cov0 + (x : ℝ≥0∞)⁻¹ * T_CovStep ≤
+        termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n y := by
+      rw [← termP_const_mul, ← termP_add]
+      exact termP_le_of_le s Ms L (FCovW_succ_ge x Lmax y) Ppv d n y
+    calc (x : ℝ≥0∞) * (ν * T_Cov0) + ν * T_CovStep
+        = (x : ℝ≥0∞) * (ν * (T_Cov0 + (x : ℝ≥0∞)⁻¹ * T_CovStep)) := by
+            rw [mul_add, mul_add]
+            congr 1
+            rw [mul_comm (x : ℝ≥0∞) (ν * _), mul_assoc ν, mul_comm ((x : ℝ≥0∞)⁻¹ * T_CovStep),
+              ← mul_assoc (x : ℝ≥0∞), ENNReal.mul_inv_cancel hx_ne0 (ENNReal.natCast_ne_top x), one_mul]
+      _ ≤ (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n y) :=
+          mul_le_mul_right (mul_le_mul_right hsucc_le _) _
+      _ ≤ (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n (y + 1)) :=
+          mul_le_mul_right (mul_le_mul_right (termP_mono_k hw (FCovW_monoP x Lmax (y + 1) hy1x) s Ms L Ppv d n (Nat.le_succ y)) _) _
+  have hT_Ext_le : T_Ext0 ≤ termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n (y + 1) :=
     termO_mono hw hExtra_props s Ms L (fun _ => False) d n (Nat.le_succ y)
   have hT_gN_le : T_gN0 ≤ termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d n (y + 1) :=
     termO_mono hw hgNew_props s Ms L (fun _ => False) d n (Nat.le_succ y)
@@ -3150,8 +3337,8 @@ theorem goodBellman_ordinary_cached
                (if K.Armed r.2 then FOnlyA (p + 1) y else FBellmanU s_cap B_min (p + 1) y)
                (livePV K.p data r.2 L P) d n y)) +
           psiU K data wbar Fail r.2 F_arm' (allPV K data r.2 P) Ms L d R y +
-          (y : ℝ≥0∞) * (ν * termO K.p data wbar r.2 Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y) +
-          (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar r.2 Ms L (FCov y) (livePV K.p data r.2 L P) d n y) +
+          (y : ℝ≥0∞) * (ν * termO K.p data wbar r.2 Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y) +
+          (x : ℝ≥0∞) * (ν * termP K.p data wbar r.2 Ms L (FCovW x Lmax y) (livePV K.p data r.2 L P) d n y) +
           (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar r.2 Ms L (fun _ => False) (gNew B_min) d n y) +
           (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar r.2 Ms L (fun _ => False) price d n y) +
           ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3162,7 +3349,7 @@ theorem goodBellman_ordinary_cached
       (1 - ∑' r, Pr{let z ← step}[z = r] *
           (coreWeightB K r.2 F_arm' y * (1 - if K.Armed r.2 then T_A1 else T_U1))) +
       (∑' r, Pr{let z ← step}[z = r] * psiU K data wbar Fail r.2 F_arm' (allPV K data s P) Ms L d R y) +
-      (y : ℝ≥0∞) * (ν * T_Ext0) + (y : ℝ≥0∞) * (ν * covCap * T_Cov0) +
+      (y : ℝ≥0∞) * (ν * T_Ext0) + (x : ℝ≥0∞) * (ν * T_Cov0) +
       (y : ℝ≥0∞) * (landing * wbar * T_gN0) +
       (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * T_pr0) +
       ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3177,8 +3364,8 @@ theorem goodBellman_ordinary_cached
                  (if K.Armed r.2 then FOnlyA (p + 1) y else FBellmanU s_cap B_min (p + 1) y)
                  (livePV K.p data r.2 L P) d n y)) +
             psiU K data wbar Fail r.2 F_arm' (allPV K data r.2 P) Ms L d R y +
-            (y : ℝ≥0∞) * (ν * termO K.p data wbar r.2 Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y) +
-            (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar r.2 Ms L (FCov y) (livePV K.p data r.2 L P) d n y) +
+            (y : ℝ≥0∞) * (ν * termO K.p data wbar r.2 Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y) +
+            (x : ℝ≥0∞) * (ν * termP K.p data wbar r.2 Ms L (FCovW x Lmax y) (livePV K.p data r.2 L P) d n y) +
             (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar r.2 Ms L (fun _ => False) (gNew B_min) d n y) +
             (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar r.2 Ms L (fun _ => False) price d n y) +
             ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3189,7 +3376,7 @@ theorem goodBellman_ordinary_cached
         Pr{let z ← step}[z = r] * (1 - coreWeightB K r.2 F_arm' y * (1 - if K.Armed r.2 then T_A1 else T_U1)) +
         Pr{let z ← step}[z = r] * psiU K data wbar Fail r.2 F_arm' (allPV K data s P) Ms L d R y +
         Pr{let z ← step}[z = r] *
-          ((y : ℝ≥0∞) * (ν * T_Ext0) + (y : ℝ≥0∞) * (ν * covCap * T_Cov0) +
+          ((y : ℝ≥0∞) * (ν * T_Ext0) + (x : ℝ≥0∞) * (ν * T_Cov0) +
            (y : ℝ≥0∞) * (landing * wbar * T_gN0) +
            (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * T_pr0) +
            ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3231,7 +3418,7 @@ theorem goodBellman_ordinary_cached
         (if armNow = false ∧ FreshF then ν * min 1 (baseCoefU K data wbar Fail s Ms L d y) else 0) ≤
       (1 - Ws * (1 - termP K.p data wbar s Ms L
           (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1))) +
-        (ν * T_Ext0 + ν * covCap * T_Cov0 + ν * failCoefU x * failMass Fail +
+        (ν * T_Ext0 + ν * T_CovStep + ν * failCoefU x * failMass Fail +
           cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) := by
     have ha1 : Ws * (1 - termP K.p data wbar s Ms L
           (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1)) ≤ 1 :=
@@ -3305,45 +3492,41 @@ theorem goodBellman_ordinary_cached
           rw [hWs]; unfold coreWeightB ccFactor
           rw [contactCount_eq_zero_of_not_armed K hnw harm]; simp [hW_ge_min]
         have hbase_bd : baseCoefU K data wbar Fail s Ms L d y ≤
-            termP K.p data wbar s Ms L (fun _ e => (signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-              (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear e) Ppv d n y +
+            termP K.p data wbar s Ms L (fun _ e => covA x Lmax + (y : ℝ≥0∞) * covB e) Ppv d n y +
             failCoefU x * failMass Fail :=
           baseCoefU_le_termP K data wbar Fail x Lmax hw hsig hB.pinv hB.minv
             (by have hlc := hB.lcinv; unfold LiveCachedInv at hlc ⊢; omega) hlen (by have := hB.hpy; omega)
         have hpt_fleaf : ∀ P' e,
             Ws * SBellmanU s_cap B_min p (y + 1) P' e +
-              ν * ((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-                (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear e) ≤
+              ν * (covA x Lmax + (y : ℝ≥0∞) * covB e) ≤
             Wm * SBellmanU s_cap B_min (p + 1) y P' e +
-              ν * hExtraRate x Lmax s_cap B_min covCap e + ν * covCap * FCov y P' e := fun P' e =>
+              ν * hExtraRate x Lmax s_cap B_min e + ν * (covW x Lmax y e * FCov 0 P' e) := fun P' e =>
           survival_step_unarmed_fleaf hbp hB.hpy (coreWeightB_le_one K s F_arm (y + 1)) hWs_ge_min hWm_ge P' e
         rw [← hE_split, hWu_eq_Wm, ← mul_add, ← termP_add]
         change Ws * termP K.p data wbar s Ms L (SBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1) +
             ν * min 1 (baseCoefU K data wbar Fail s Ms L d y) ≤
           Wm * termP K.p data wbar s Ms L (SBellmanU s_cap B_min (p + 1) y) Ppv d n y +
-            (ν * T_Ext0 + ν * covCap * T_Cov0 + ν * failCoefU x * failMass Fail +
+            (ν * T_Ext0 + ν * T_CovStep + ν * failCoefU x * failMass Fail +
               cNearDrop * (s_cap + 3 * deltaCap B_min) * ν)
         calc Ws * termP K.p data wbar s Ms L (SBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1) +
               ν * min 1 (baseCoefU K data wbar Fail s Ms L d y)
             ≤ Ws * termP K.p data wbar s Ms L (SBellmanU s_cap B_min p (y + 1)) Ppv d n y +
-              ν * (termP K.p data wbar s Ms L (fun _ e => (signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax +
-                  (x : ℝ≥0∞) * ν + (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear e) Ppv d n y +
+              ν * (termP K.p data wbar s Ms L (fun _ e => covA x Lmax + (y : ℝ≥0∞) * covB e) Ppv d n y +
                 failCoefU x * failMass Fail) :=
               add_le_add (mul_le_mul_right hterm_anti _) (mul_le_mul_right ((min_le_right _ _).trans hbase_bd) _)
           _ = termP K.p data wbar s Ms L (fun P' e => Ws * SBellmanU s_cap B_min p (y + 1) P' e +
-                ν * ((signatureLimit : ℝ≥0∞) * idxRate + cCoinDet x Lmax + (x : ℝ≥0∞) * ν +
-                  (x : ℝ≥0∞) * ((2 ^ forsHeight : ℕ) : ℝ≥0∞)⁻¹ * priceNear e)) Ppv d n y +
+                ν * (covA x Lmax + (y : ℝ≥0∞) * covB e)) Ppv d n y +
               ν * failCoefU x * failMass Fail := by
               rw [termP_add (F := fun P' e => Ws * SBellmanU s_cap B_min p (y + 1) P' e),
                 termP_const_mul, termP_const_mul]; ring
           _ ≤ termP K.p data wbar s Ms L (fun P' e => Wm * SBellmanU s_cap B_min (p + 1) y P' e +
-                ν * hExtraRate x Lmax s_cap B_min covCap e + ν * covCap * FCov y P' e) Ppv d n y +
+                ν * hExtraRate x Lmax s_cap B_min e + ν * (covW x Lmax y e * FCov 0 P' e)) Ppv d n y +
               ν * failCoefU x * failMass Fail :=
               add_le_add (termP_le_of_le s Ms L hpt_fleaf Ppv d n y) le_rfl
           _ = Wm * termP K.p data wbar s Ms L (SBellmanU s_cap B_min (p + 1) y) Ppv d n y +
-              (ν * T_Ext0 + ν * covCap * T_Cov0 + ν * failCoefU x * failMass Fail) := by
+              (ν * T_Ext0 + ν * T_CovStep + ν * failCoefU x * failMass Fail) := by
               rw [termP_add, termP_add, termP_const_mul, termP_const_mul, termP_const_mul,
-                termP_of_indep s Ms L (hExtraRate x Lmax s_cap B_min covCap) Ppv d n y]; ring
+                termP_of_indep s Ms L (hExtraRate x Lmax s_cap B_min) Ppv d n y]; ring
           _ ≤ _ := add_le_add le_rfl le_self_add
       · -- All other unarmed classes: zero extra `psiU` payment!
         rw [ite_eq_right hcond, add_zero, ← hE_split]
@@ -3386,7 +3569,7 @@ theorem goodBellman_ordinary_cached
               rw [termP_add, termP_add, termP_const_mul, termP_const_mul]
           _ ≤ (Wm * termP K.p data wbar s Ms L (SOnlyA (p + 1) y) Ppv d n y +
                 Wu * termP K.p data wbar s Ms L (SDelta s_cap B_min y) Ppv d n y) +
-              (ν * T_Ext0 + ν * covCap * T_Cov0 + ν * failCoefU x * failMass Fail +
+              (ν * T_Ext0 + ν * T_CovStep + ν * failCoefU x * failMass Fail +
                 cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) :=
               add_le_add le_rfl (herr_le.trans le_add_self)
   -- Final assembly of all 11 terms for Case 2!
@@ -3397,7 +3580,7 @@ theorem goodBellman_ordinary_cached
               (coreWeightB K r.2 F_arm' y * (1 - if K.Armed r.2 then T_A1 else T_U1))) +
           (psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
             (if armNow = false ∧ FreshF then ν * min 1 (baseCoefU K data wbar Fail s Ms L d y) else 0)) +
-          (y : ℝ≥0∞) * (ν * T_Ext0) + (y : ℝ≥0∞) * (ν * covCap * T_Cov0) +
+          (y : ℝ≥0∞) * (ν * T_Ext0) + (x : ℝ≥0∞) * (ν * T_Cov0) +
           (y : ℝ≥0∞) * (landing * wbar * T_gN0) +
           (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * T_pr0) +
           ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3411,7 +3594,7 @@ theorem goodBellman_ordinary_cached
               (coreWeightB K r.2 F_arm' y * (1 - if K.Armed r.2 then T_A1 else T_U1))) +
             (if armNow = false ∧ FreshF then ν * min 1 (baseCoefU K data wbar Fail s Ms L d y) else 0)) +
           psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
-          (y : ℝ≥0∞) * (ν * T_Ext0) + (y : ℝ≥0∞) * (ν * covCap * T_Cov0) +
+          (y : ℝ≥0∞) * (ν * T_Ext0) + (x : ℝ≥0∞) * (ν * T_Cov0) +
           (y : ℝ≥0∞) * (landing * wbar * T_gN0) +
           (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * T_pr0) +
           ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3421,10 +3604,10 @@ theorem goodBellman_ordinary_cached
           lam Lmax ℓ (y + 1) := by ring
     _ ≤ ((1 - Ws * (1 - termP K.p data wbar s Ms L
               (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1))) +
-            (ν * T_Ext0 + ν * covCap * T_Cov0 + ν * failCoefU x * failMass Fail +
+            (ν * T_Ext0 + ν * T_CovStep + ν * failCoefU x * failMass Fail +
               cNearDrop * (s_cap + 3 * deltaCap B_min) * ν)) +
           psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
-          (y : ℝ≥0∞) * (ν * T_Ext0) + (y : ℝ≥0∞) * (ν * covCap * T_Cov0) +
+          (y : ℝ≥0∞) * (ν * T_Ext0) + (x : ℝ≥0∞) * (ν * T_Cov0) +
           (y : ℝ≥0∞) * (landing * wbar * T_gN0) +
           (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * T_pr0) +
           ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3436,7 +3619,7 @@ theorem goodBellman_ordinary_cached
             (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1))) +
           psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
           ((y + 1 : ℕ) : ℝ≥0∞) * (ν * T_Ext0) +
-          ((y + 1 : ℕ) : ℝ≥0∞) * (ν * covCap * T_Cov0) +
+          ((x : ℝ≥0∞) * (ν * T_Cov0) + ν * T_CovStep) +
           (y : ℝ≥0∞) * (landing * wbar * T_gN0) +
           (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * T_pr0) +
           ((y + n : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -3456,11 +3639,11 @@ theorem goodBellman_ordinary
     (hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call))
     (hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
+    (hbp : BellmanParams x s_cap B_min)
     (L : QueryLog SigningSpec) (qx : HashInput)
     (next : HashOutput → OracleComp CostSpec HiddenBridge.Outcome) (y : ℕ)
-    (h : ∀ v, GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (next v) y) :
-    GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L
+    (h : ∀ v, GoodBellman K data wbar Fail x Lmax s_cap B_min model L (next v) y) :
+    GoodBellman K data wbar Fail x Lmax s_cap B_min model L
       (liftM (CostSpec.query (.inl (.inr (.inl qx)))) >>= next) (y + 1) := by
   intro budget s F_arm P Ms d R m p hB
   have hw : wbar ≤ 1 := hfair.le_one
@@ -3475,7 +3658,7 @@ theorem goodBellman_ordinary
   have hprice_props : MonoFin price := ⟨price_mono, fun e => ne_top_of_le_ne_top ENNReal.one_ne_top
     ((price_le_landing e).trans ForsPrice.landing_le_one)⟩
   have hgNew_props : MonoFin (gNew B_min) := gNew_monoFin hBmin_nt
-  have hExtra_props : MonoFin (hExtraRate x Lmax s_cap B_min covCap) := hExtraRate_monoFin x Lmax covCap hsCap_nt hBmin_nt
+  have hExtra_props : MonoFin (hExtraRate x Lmax s_cap B_min) := hExtraRate_monoFin x Lmax hsCap_nt hBmin_nt
   -- Short-circuit if budget = 0
   by_cases hb : 1 ≤ budget
   swap
@@ -3514,14 +3697,14 @@ theorem goodBellman_ordinary
   -- Short-circuit if `lam ≥ 1`
   set ℓ := (livePairs L P).length with hℓ
   by_cases hcap : 1 ≤ lam Lmax ℓ (y + 1)
-  · exact hLHS_le1.trans (one_le_potBellman_of_lam K data wbar Fail x Lmax s_cap B_min covCap hcap)
+  · exact hLHS_le1.trans (one_le_potBellman_of_lam K data wbar Fail x Lmax s_cap B_min hcap)
   have hlen : ℓ ≤ Lmax := by by_contra hlt; exact hcap (one_le_lam (by omega) (y + 1))
   -- Short-circuit if `coreWeight = 0`
   by_cases hcw0 : coreWeight K s F_arm = 0
-  · exact hLHS_le1.trans (one_le_potBellman_of_cw_zero K data wbar Fail x Lmax s_cap B_min covCap hcw0)
+  · exact hLHS_le1.trans (one_le_potBellman_of_cw_zero K data wbar Fail x Lmax s_cap B_min hcw0)
   -- Short-circuit if `¬signatureLimit < L.length ∧ HasFailPV Fail (livePV K.p data s L P)`
   by_cases hfail_sc : ¬signatureLimit < L.length ∧ HasFailPV Fail (livePV K.p data s L P)
-  · exact hLHS_le1.trans (one_le_potBellman_of_hasFail K data wbar Fail x Lmax s_cap B_min covCap hfail_sc.1 hfail_sc.2)
+  · exact hLHS_le1.trans (one_le_potBellman_of_hasFail K data wbar Fail x Lmax s_cap B_min hfail_sc.1 hfail_sc.2)
   have hW_ge_min : wMinOf x ≤ coreWeight K s F_arm := by
     rcases coreLB_or K hB.coreLB with h0 | hlb
     · exact absurd h0 hcw0
@@ -3627,7 +3810,7 @@ theorem goodBellman_ordinary
         by have := hB.hpy; omega, by have := hB.hmy; omega⟩
     have hone : ∀ u, ∑' out, Pr{let z ← (interp K.tg K.initial model (next (u c)) (budget - 1)
           (withPair K.p data s q u))}[z = out] * (cHit * finalBellman K data R out) ≤
-        potBellman K data wbar Fail x Lmax s_cap B_min covCap (withPair K.p data s q u) F_arm
+        potBellman K data wbar Fail x Lmax s_cap B_min (withPair K.p data s q u) F_arm
           (addPair P q u) (addMsg Ms q.1) L d R p y := fun u =>
       h (u c) (budget - 1) (withPair K.p data s q u) F_arm (addPair P q u) (addMsg Ms q.1) d R m p
         (hwp_facts u).2.2.2
@@ -3675,8 +3858,8 @@ theorem goodBellman_ordinary
     set Ws := coreWeightB K s F_arm (y + 1) with hWs
     have hWs1 : Ws ≤ 1 := coreWeightB_le_one K s F_arm (y + 1)
     have htermO_extra : pairE (fun u => termO K.p data wbar (withPair K.p data s q u) (addMsg Ms q.1) L
-          (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n y) ≤
-        termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1) :=
+          (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n y) ≤
+        termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n (y + 1) :=
       termO_newPair hw hExtra_props hB.minv q hp0 L (fun _ => False) hrate d n y
     have htermO_gNew : pairE (fun u => termO K.p data wbar (withPair K.p data s q u) (addMsg Ms q.1) L
           (fun _ => False) (gNew B_min) d n y) ≤
@@ -3834,14 +4017,16 @@ theorem goodBellman_ordinary
         _ = (1 - Ws * (1 - termP K.p data wbar s Ms L F1 Ppv d n (y + 1))) +
               landing * wbar * termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d n (y + 1) +
               failMass Fail := by rw [one_mul, ← hsplit_W _ hT1_prev]; ring
-    have hFCov_step : pairE (fun u => termP K.p data wbar (withPair K.p data s q u) (addMsg Ms q.1) L (FCov y)
+    have hy1x : y + 1 ≤ x := by have := hB.hpy; omega
+    have hyx_nat : y ≤ x := by omega
+    have hFCov_step : pairE (fun u => termP K.p data wbar (withPair K.p data s q u) (addMsg Ms q.1) L (FCovW x Lmax y)
           (livePV K.p data (withPair K.p data s q u) L (addPair P q u)) d n y) ≤
-        termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1) +
+        termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n (y + 1) +
           landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1) := by
       by_cases huq : Unsigned L q
       · simp_rw [livePV_addPair_fresh hB.pinv hp0 huq]
-        refine (termP_newPair hw hB.minv q hp0 hqNotP (FCov_monoP y) (FCov_monoP (y + 1)) price
-          (FCov_h1 y) (FCov_h2 y q) (FCov_h3 y q) L hrate d n y).trans ?_
+        refine (termP_newPair hw hB.minv q hp0 hqNotP (FCovW_monoP x Lmax y hyx_nat) (FCovW_monoP x Lmax (y + 1) hy1x) price
+          (FCovW_h1 x Lmax y) (FCovW_h2 x Lmax y q) (FCovW_h3 x Lmax y hyx_nat q) L hrate d n y).trans ?_
         exact add_le_add le_rfl (mul_le_mul_right
           (termO_mono hw hprice_props s Ms L (fun _ => False) d n (Nat.le_succ y)) _)
       · have hnotLive : ¬MsgLive L q.1 := fun hml => huq fun e he sig _ hEq => hml e he hEq.1
@@ -3857,24 +4042,23 @@ theorem goodBellman_ordinary
             exact List.map_congr_left fun r hr =>
               Prod.ext rfl (pview_withPair_other s q r (fun heq => hq_not (heq ▸ (List.mem_filter.1 hr).1)) u)
         have hnotM : q.1 ∉ live L (addMsg Ms q.1) := fun hm => hnotLive (mem_live.1 hm).2
-        have hterm_eq : ∀ u, termP K.p data wbar (withPair K.p data s q u) (addMsg Ms q.1) L (FCov y) Ppv d n y =
-            termP K.p data wbar s Ms L (FCov y) Ppv d n y := fun u => by
+        have hterm_eq : ∀ u, termP K.p data wbar (withPair K.p data s q u) (addMsg Ms q.1) L (FCovW x Lmax y) Ppv d n y =
+            termP K.p data wbar s Ms L (FCovW x Lmax y) Ppv d n y := fun u => by
           rw [← termP_addMsg hB.minv L q.1]
           unfold termP termBaseP; congr 1; funext I
           exact grpAllP_withPair_other s q u _ (live L (addMsg Ms q.1)) hnotM Ppv d
         simp_rw [hlive_eq, hterm_eq]
         rw [pairE_const]
-        exact ((termP_le_of_le s Ms L (FCov_h1 y) Ppv d n y).trans
-          (termP_mono_k hw (FCov_monoP (y + 1)) s Ms L Ppv d n (Nat.le_succ y))).trans le_self_add
-    have hyx : (y : ℝ≥0∞) ≤ (x : ℝ≥0∞) := by exact_mod_cast (by have := hB.hpy; omega : y ≤ x)
+        exact ((termP_le_of_le s Ms L (FCovW_h1 x Lmax y) Ppv d n y).trans
+          (termP_mono_k hw (FCovW_monoP x Lmax (y + 1) hy1x) s Ms L Ppv d n (Nat.le_succ y))).trans le_self_add
     have hys : (y : ℝ≥0∞) ≤ ((y + 1 : ℕ) : ℝ≥0∞) := by exact_mod_cast Nat.le_succ y
     calc _ ≤ ((1 - Ws * (1 - termP K.p data wbar s Ms L
               (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1))) +
             landing * wbar * termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d n (y + 1) +
             failMass Fail) +
           psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
-          (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1)) +
-          (y : ℝ≥0∞) * (ν * covCap * (termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1) +
+          (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d n (y + 1)) +
+          (x : ℝ≥0∞) * (ν * (termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n (y + 1) +
             landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1))) +
           (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d n (y + 1)) +
           (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar *
@@ -3888,8 +4072,8 @@ theorem goodBellman_ordinary
               (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1))) +
           psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
           ((y + 1 : ℕ) : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False)
-            (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1)) +
-          ((y + 1 : ℕ) : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1)) +
+            (hExtraRate x Lmax s_cap B_min) d n (y + 1)) +
+          (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n (y + 1)) +
           ((y + 1 : ℕ) : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False)
             (gNew B_min) d n (y + 1)) +
           ((y + 1 : ℕ) : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar *
@@ -3898,19 +4082,10 @@ theorem goodBellman_ordinary
           ((y + 1 : ℕ) : ℝ≥0∞) * (ν * failCoefU x * failMass Fail) +
           ((x : ℝ≥0∞) * ν) * (n : ℝ≥0∞) * failMass Fail +
           ((y + 1 : ℕ) : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) := by
-            have h1 : (y : ℝ≥0∞) * (ν * covCap * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1))) ≤
-                (x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1) := by
-              calc _ = covCap * ((y : ℝ≥0∞) * (ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1))) := by ring
-                _ ≤ 1 * ((x : ℝ≥0∞) * (ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1))) :=
-                  mul_le_mul' hcov (mul_le_mul_left hyx _)
-                _ = _ := by ring
             have h2 : (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False)
-                  (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1)) ≤
+                  (hExtraRate x Lmax s_cap B_min) d n (y + 1)) ≤
                 ((y + 1 : ℕ) : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False)
-                  (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1)) := mul_le_mul_left hys _
-            have h3 : (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1)) ≤
-                ((y + 1 : ℕ) : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1)) :=
-              mul_le_mul_left hys _
+                  (hExtraRate x Lmax s_cap B_min) d n (y + 1)) := mul_le_mul_left hys _
             have h4 : (y : ℝ≥0∞) * (ν * failCoefU x * failMass Fail) ≤
                 ((y + 1 : ℕ) : ℝ≥0∞) * (ν * failCoefU x * failMass Fail) := mul_le_mul_left hys _
             have h5 : (y : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) ≤
@@ -3919,25 +4094,18 @@ theorem goodBellman_ordinary
                       (if K.Armed s then FOnlyA p (y + 1) else FBellmanU s_cap B_min p (y + 1)) Ppv d n (y + 1))) +
                     psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R (y + 1) +
                     (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False)
-                      (hExtraRate x Lmax s_cap B_min covCap) d n (y + 1)) +
-                    (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov (y + 1)) Ppv d n (y + 1)) +
+                      (hExtraRate x Lmax s_cap B_min) d n (y + 1)) +
+                    (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax (y + 1)) Ppv d n (y + 1)) +
                     ((y + 1 : ℕ) : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False)
                       (gNew B_min) d n (y + 1)) +
-                    ((y : ℝ≥0∞) * (ν * covCap * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1))) +
-                      (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar *
-                        termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1))) +
+                    ((y + 1 : ℕ) : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar *
+                      termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1)) +
                     (((y + 1) + n : ℕ) : ℝ≥0∞) * failMass Fail +
                     (y : ℝ≥0∞) * (ν * failCoefU x * failMass Fail) +
                     ((x : ℝ≥0∞) * ν) * (n : ℝ≥0∞) * failMass Fail +
                     (y : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) := by push_cast; ring
-              _ ≤ _ := by
-                    refine add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add
-                      (add_le_add le_rfl le_rfl) h2) h3) le_rfl) ?_) le_rfl) h4) le_rfl) h5
-                    calc _ ≤ (x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1) +
-                          (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar *
-                            termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1)) := add_le_add h1 le_rfl
-                      _ = ((y + 1 : ℕ) : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar *
-                            termO K.p data wbar s Ms L (fun _ => False) price d n (y + 1)) := by push_cast; ring
+              _ ≤ _ := add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add
+                    (add_le_add le_rfl le_rfl) h2) le_rfl) le_rfl) le_rfl) le_rfl) h4) le_rfl) h5
   · -- ========================================================================
     -- CASE 2: Non-digest (or cached) ordinary query! `P, Ms, d, livePV, allPV, lam` unchanged!
     -- ========================================================================
@@ -3954,16 +4122,16 @@ theorem goodBellman_ordinary
     have hIH_r : ∀ r ∈ support (ordinaryStep model qx s.known s),
         ∑' out, Pr{let z ← interp K.tg K.initial model (next r.1) (budget - 1) r.2}[z = out] *
             (cHit * finalBellman K data R out) ≤
-          potBellman K data wbar Fail x Lmax s_cap B_min covCap r.2 F_arm' P Ms L d R (p + 1) y := fun r hr =>
+          potBellman K data wbar Fail x Lmax s_cap B_min r.2 F_arm' P Ms L d R (p + 1) y := fun r hr =>
       h r.1 (budget - 1) r.2 F_arm' P Ms d R (m + 2) (p + 1) (hinv_r r hr)
     -- Step 1: Bound `∑' r, Pr[r] * potBellman r.2 ...`
     refine le_trans (b := ∑' r, Pr{let z ← ordinaryStep model qx s.known s}[z = r] *
-        potBellman K data wbar Fail x Lmax s_cap B_min covCap r.2 F_arm' P Ms L d R (p + 1) y)
+        potBellman K data wbar Fail x Lmax s_cap B_min r.2 F_arm' P Ms L d R (p + 1) y)
       (tsum_le_tsum fun r => ?_) ?_
     · by_cases hr : r ∈ support (ordinaryStep model qx s.known s)
       · exact mul_le_mul_right (hIH_r r hr) _
       · rw [prEvent_eq_zero_of_not_mem_support _ hr, zero_mul, zero_mul]
-    exact goodBellman_ordinary_cached K data wbar Fail x Lmax s_cap B_min covCap model hMp hMi hsec hbp hB hw hpy_lt
+    exact goodBellman_ordinary_cached K data wbar Fail x Lmax s_cap B_min model hMp hMi hsec hbp hB hw hpy_lt
       hprice_props hgNew_props hExtra_props hlen hfail_sc hW_ge_min hnw hnew
 
 theorem goodBellman_liftHash
@@ -3975,12 +4143,12 @@ theorem goodBellman_liftHash
     (hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call))
     (hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
+    (hbp : BellmanParams x s_cap B_min)
     (L : QueryLog SigningSpec) {α : Type} (computation : OracleComp HashSpec α)
     (next : α → OracleComp CostSpec HiddenBridge.Outcome)
-    (h : ∀ a y, GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (next a) y) :
+    (h : ∀ a y, GoodBellman K data wbar Fail x Lmax s_cap B_min model L (next a) y) :
     ∀ n y, HashBound computation n → n ≤ y →
-      GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L
+      GoodBellman K data wbar Fail x Lmax s_cap B_min model L
         ((liftM computation : OracleComp CostSpec α) >>= next) y := by
   induction computation using OracleComp.inductionOn with
   | pure value =>
@@ -3991,8 +4159,8 @@ theorem goodBellman_liftHash
       rw [hashBound_query_bind] at hn
       obtain ⟨y', rfl⟩ : ∃ y', y = y' + 1 := ⟨y - 1, by omega⟩
       rw [liftM_bind, bind_assoc]
-      exact goodBellman_ordinary K data wbar Fail x Lmax s_cap B_min covCap model hcompat htrunc hMp hMi hsec
-        hparseD hkindD hfair hQ hbp hcov L query _ y' fun v => ih v (n - 1) y' (hn.2 v) (by omega)
+      exact goodBellman_ordinary K data wbar Fail x Lmax s_cap B_min model hcompat htrunc hMp hMi hsec
+        hparseD hkindD hfair hQ hbp L query _ y' fun v => ih v (n - 1) y' (hn.2 v) (by omega)
 
 /-- Signing query step for `GoodBellman`! -/
 theorem goodBellman_sign
@@ -4005,11 +4173,11 @@ theorem goodBellman_sign
       ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay))
-    (hw : wbar ≤ 1) (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
+    (hw : wbar ≤ 1) (hbp : BellmanParams x s_cap B_min)
     (msg : Message) (L : QueryLog SigningSpec) (hm : MsgLive L msg)
     (next : Option Signature → OracleComp CostSpec HiddenBridge.Outcome) (y : ℕ)
-    (h : ∀ r, GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model (L ++ [⟨msg, r⟩]) (next r) y) :
-    GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (signCostSource K.p data msg >>= next) y := by
+    (h : ∀ r, GoodBellman K data wbar Fail x Lmax s_cap B_min model (L ++ [⟨msg, r⟩]) (next r) y) :
+    GoodBellman K data wbar Fail x Lmax s_cap B_min model L (signCostSource K.p data msg >>= next) y := by
   intro budget s F_arm P Ms d R m p hB
   set sign := signCostSource K.p data msg with hsign
   set ℓ := (livePairs L P).length with hℓ
@@ -4026,7 +4194,7 @@ theorem goodBellman_sign
   have hprice_props : MonoFin price := ⟨price_mono, fun e => ne_top_of_le_ne_top ENNReal.one_ne_top
     ((price_le_landing e).trans ForsPrice.landing_le_one)⟩
   have hgNew_props : MonoFin (gNew B_min) := gNew_monoFin hBmin_nt
-  have hExtra_props : MonoFin (hExtraRate x Lmax s_cap B_min covCap) := hExtraRate_monoFin x Lmax covCap hsCap_nt hBmin_nt
+  have hExtra_props : MonoFin (hExtraRate x Lmax s_cap B_min) := hExtraRate_monoFin x Lmax hsCap_nt hBmin_nt
   -- Short-circuit if `¬signatureLimit < L.length ∧ HasFailPV Fail Ppv` (since LHS ≤ 1 ≤ potBellman)!
   by_cases hfail_sc : ¬signatureLimit < L.length ∧ HasFailPV Fail Ppv
   · have hLHS1 : ∑' out, Pr{let z ← interp K.tg K.initial model (sign >>= next) budget s}[z = out] *
@@ -4095,7 +4263,7 @@ theorem goodBellman_sign
       ∑' out, Pr{let z ← interpThen K.tg K.initial model next budget o1}[z = out] *
           (cHit * finalBellman K data R out) ≤
         o1.1.1.elim (1 - W o1.2) (fun r =>
-          potBellman K data wbar Fail x Lmax s_cap B_min covCap o1.2 F_arm
+          potBellman K data wbar Fail x Lmax s_cap B_min o1.2 F_arm
             (newPairs K.p data msg s o1.2 ++ P) (addMsg Ms msg) (L ++ [⟨msg, r⟩])
             (discAfter K.p data msg s d o1) (R ++ o1.1.2.1) p y) := by
     intro o1 ho1
@@ -4129,7 +4297,7 @@ theorem goodBellman_sign
       · exact SBellmanU_le_one s_cap B_min p y hpy_lt [] 0
     have hpt_A : ∀ o1 ∈ support (interp K.tg K.initial model sign budget s),
         o1.1.1.elim (1 - W o1.2) (fun r =>
-          potBellman K data wbar Fail x Lmax s_cap B_min covCap o1.2 F_arm
+          potBellman K data wbar Fail x Lmax s_cap B_min o1.2 F_arm
             (newPairs K.p data msg s o1.2 ++ P) (addMsg Ms msg) (L ++ [⟨msg, r⟩])
             (discAfter K.p data msg s d o1) (R ++ o1.1.2.1) p y) ≤
         (1 - W o1.2 * S0) + lam Lmax ℓ y := fun o1 ho1 => by
@@ -4160,7 +4328,7 @@ theorem goodBellman_sign
           · exact mul_le_mul_right ((hpoint o1 ho1).trans (hpt_A o1 ho1)) _
           · rw [prEvent_eq_zero_of_not_mem_support _ ho1, zero_mul, zero_mul]
       _ = (1 - W s * S0) + lam Lmax ℓ y := hsum_A
-      _ ≤ potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y := by
+      _ ≤ potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y := by
           unfold potBellman
           refine add_le_add ?_ le_rfl
           by_cases hgt : signatureLimit < L.length
@@ -4228,10 +4396,11 @@ theorem goodBellman_sign
       b st hprep).2.le
   have hF0_sign := sign_expectP_W K.tg K.initial model K.p data msg W Fail hw hparseD hkindD (hfail msg)
     hW_store hW_fin hF0_m s P Ms L d hB.debtInv.prepared hB.pinv hB.minv hm hnf n y budget
-  -- 2. `FCov y` term via `sign_expectP_W` with `W := fun _ => 1`:
+  -- 2. `FCovW x Lmax y` term via `sign_expectP_W` with `W := fun _ => 1`:
+  have hyx_nat : y ≤ x := by have := hB.hpy; omega
   have hFCov_sign := sign_expectP_W K.tg K.initial model K.p data msg (fun _ => 1) Fail hw hparseD hkindD (hfail msg)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => by simp only [mul_one]; exact OracleComp.tsum_prEvent_le_one _)
-    (FCov_monoP y) s P Ms L d hB.debtInv.prepared hB.pinv hB.minv hm hnf n y budget
+    (FCovW_monoP x Lmax y hyx_nat) s P Ms L d hB.debtInv.prepared hB.pinv hB.minv hm hnf n y budget
   simp only [one_mul] at hFCov_sign
   -- 3. `termO` helper for `hExtraRate`, `gNew`, `price`:
   have htermO_sign : ∀ (g : Multiset View → ℝ≥0∞), MonoFin g →
@@ -4291,7 +4460,7 @@ theorem goodBellman_sign
   -- Pointwise decomposition of `potBellman` for every `o1 ∈ support`:
   have hpt_B : ∀ o1 ∈ support (interp K.tg K.initial model sign budget s),
       o1.1.1.elim (1 - W o1.2) (fun r =>
-        potBellman K data wbar Fail x Lmax s_cap B_min covCap o1.2 F_arm
+        potBellman K data wbar Fail x Lmax s_cap B_min o1.2 F_arm
           (newPairs K.p data msg s o1.2 ++ P) (addMsg Ms msg) (L ++ [⟨msg, r⟩])
           (discAfter K.p data msg s d o1) (R ++ o1.1.2.1) p y) ≤
       (1 - W o1.2) +
@@ -4306,10 +4475,10 @@ theorem goodBellman_sign
            (allPV K data o1.2 (newPairs K.p data msg s o1.2 ++ P)) (addMsg Ms msg) (L ++ [⟨msg, r⟩])
            (discAfter K.p data msg s d o1) (R ++ o1.1.2.1) y) +
       (y : ℝ≥0∞) * (ν * o1.1.1.elim 0 (fun r => termO K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩])
-        (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) (discAfter K.p data msg s d o1) n y)) +
-      (y : ℝ≥0∞) * (ν * covCap * o1.1.1.elim 0 (fun r =>
+        (fun _ => False) (hExtraRate x Lmax s_cap B_min) (discAfter K.p data msg s d o1) n y)) +
+      (x : ℝ≥0∞) * (ν * o1.1.1.elim 0 (fun r =>
         if HasFailPV Fail (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P)) then 1
-        else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCov y)
+        else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCovW x Lmax y)
           (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P))
           (discAfter K.p data msg s d o1) n y)) +
       (y : ℝ≥0∞) * (landing * wbar * o1.1.1.elim 0 (fun r => termO K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩])
@@ -4345,15 +4514,15 @@ theorem goodBellman_sign
           · rw [ite_eq_left hfl', ite_eq_left hfl', mul_one, tsub_add_cancel_of_le (hW_le1 o1.2)]
           · rw [ite_eq_right hfl', ite_eq_right hfl']
             exact hsplit_W _ _ (hW_le1 o1.2) (termP_le_one hw _ _ _ (fun _ _ => hF0_m.le_one _ _) _ _ _ _)
-        have h2 : termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCov y)
+        have h2 : termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCovW x Lmax y)
               (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P))
               (discAfter K.p data msg s d o1) n y ≤
             if HasFailPV Fail (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P)) then 1
-            else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCov y)
+            else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCovW x Lmax y)
               (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P))
               (discAfter K.p data msg s d o1) n y := by
           split_ifs
-          · exact termP_le_one hw _ _ _ (fun _ _ => (FCov_monoP y).le_one _ _) _ _ _ _
+          · exact termP_le_one hw _ _ _ (fun _ _ => (FCovW_monoP x Lmax y hyx_nat).le_one _ _) _ _ _ _
           · exact le_rfl
         have h3 := hlam_out o1 ho1 r
         dsimp only [W] at h1
@@ -4383,10 +4552,10 @@ theorem goodBellman_sign
               (allPV K data o1.2 (newPairs K.p data msg s o1.2 ++ P)) (addMsg Ms msg) (L ++ [⟨msg, r⟩])
               (discAfter K.p data msg s d o1) (R ++ o1.1.2.1) y) +
          (y : ℝ≥0∞) * (ν * o1.1.1.elim 0 (fun r => termO K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩])
-           (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) (discAfter K.p data msg s d o1) n y)) +
-         (y : ℝ≥0∞) * (ν * covCap * o1.1.1.elim 0 (fun r =>
+           (fun _ => False) (hExtraRate x Lmax s_cap B_min) (discAfter K.p data msg s d o1) n y)) +
+         (x : ℝ≥0∞) * (ν * o1.1.1.elim 0 (fun r =>
            if HasFailPV Fail (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P)) then 1
-           else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCov y)
+           else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCovW x Lmax y)
              (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P))
              (discAfter K.p data msg s d o1) n y)) +
          (y : ℝ≥0∞) * (landing * wbar * o1.1.1.elim 0 (fun r => termO K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩])
@@ -4413,11 +4582,11 @@ theorem goodBellman_sign
                (discAfter K.p data msg s d o1) (R ++ o1.1.2.1) y)) +
         (y : ℝ≥0∞) * (ν * ∑' o1, Pr{let z ← interp K.tg K.initial model sign budget s}[z = o1] *
           o1.1.1.elim 0 (fun r => termO K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩])
-            (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) (discAfter K.p data msg s d o1) n y)) +
-        (y : ℝ≥0∞) * (ν * covCap * ∑' o1, Pr{let z ← interp K.tg K.initial model sign budget s}[z = o1] *
+            (fun _ => False) (hExtraRate x Lmax s_cap B_min) (discAfter K.p data msg s d o1) n y)) +
+        (x : ℝ≥0∞) * (ν * ∑' o1, Pr{let z ← interp K.tg K.initial model sign budget s}[z = o1] *
           o1.1.1.elim 0 (fun r =>
             if HasFailPV Fail (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P)) then 1
-            else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCov y)
+            else termP K.p data wbar o1.2 (addMsg Ms msg) (L ++ [⟨msg, r⟩]) (FCovW x Lmax y)
               (livePV K.p data o1.2 (L ++ [⟨msg, r⟩]) (newPairs K.p data msg s o1.2 ++ P))
               (discAfter K.p data msg s d o1) n y)) +
         (y : ℝ≥0∞) * (landing * wbar * ∑' o1, Pr{let z ← interp K.tg K.initial model sign budget s}[z = o1] *
@@ -4437,41 +4606,37 @@ theorem goodBellman_sign
     _ ≤ (1 - W s) +
         W s * (termP K.p data wbar s Ms L F0 Ppv d (n + 1) y + failMass Fail) +
         psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R y +
-        (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d (n + 1) y) +
-        (y : ℝ≥0∞) * (ν * covCap * (termP K.p data wbar s Ms L (FCov y) Ppv d (n + 1) y + failMass Fail)) +
+        (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d (n + 1) y) +
+        (x : ℝ≥0∞) * (ν * (termP K.p data wbar s Ms L (FCovW x Lmax y) Ppv d (n + 1) y + failMass Fail)) +
         (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d (n + 1) y) +
         (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d (n + 1) y) +
         Tail := by
           rw [hW_compl]
-          have hE := htermO_sign (hExtraRate x Lmax s_cap B_min covCap) hExtra_props
+          have hE := htermO_sign (hExtraRate x Lmax s_cap B_min) hExtra_props
           have hG := htermO_sign (gNew B_min) hgNew_props
           have hP := htermO_sign price hprice_props
           gcongr
-    _ ≤ potBellman K data wbar Fail x Lmax s_cap B_min covCap s F_arm P Ms L d R p y := by
+    _ ≤ potBellman K data wbar Fail x Lmax s_cap B_min s F_arm P Ms L d R p y := by
           unfold potBellman
           rw [ite_eq_right hnot_gt, ← hPpv, ite_eq_right hnf, hn1, hTail]
           have hT1 := termP_le_one (parameter := K.p) (data := data) (F := F0) hw s Ms L
             (fun _ _ => hF0_m.le_one _ _) Ppv d (n + 1) y
           have hW_fail : W s * failMass Fail ≤ failMass Fail := mul_le_of_le_one_left' (hW_le1 s)
-          have hyn_fail : (y : ℝ≥0∞) * (ν * covCap * failMass Fail) ≤ ((x : ℝ≥0∞) * ν) * failMass Fail := by
-            calc (y : ℝ≥0∞) * (ν * covCap * failMass Fail) = covCap * ((y : ℝ≥0∞) * ν * failMass Fail) := by ring
-              _ ≤ 1 * ((x : ℝ≥0∞) * ν * failMass Fail) := mul_le_mul' hcov (mul_le_mul_left (mul_le_mul_left hyx _) _)
-              _ = _ := by ring
           calc _ = ((1 - W s) + W s * termP K.p data wbar s Ms L F0 Ppv d (n + 1) y) +
                 psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R y +
-                (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d (n + 1) y) +
-                (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov y) Ppv d (n + 1) y) +
+                (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d (n + 1) y) +
+                (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax y) Ppv d (n + 1) y) +
                 (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d (n + 1) y) +
                 (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d (n + 1) y) +
                 (W s * failMass Fail + ((y + n : ℕ) : ℝ≥0∞) * failMass Fail) +
                 (y : ℝ≥0∞) * (ν * failCoefU x * failMass Fail) +
-                ((y : ℝ≥0∞) * (ν * covCap * failMass Fail) + ((x : ℝ≥0∞) * ν) * (n : ℝ≥0∞) * failMass Fail) +
+                (((x : ℝ≥0∞) * ν) * failMass Fail + ((x : ℝ≥0∞) * ν) * (n : ℝ≥0∞) * failMass Fail) +
                 (y : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
                 lam Lmax ℓ y := by ring
             _ ≤ (1 - W s * (1 - termP K.p data wbar s Ms L F0 Ppv d (n + 1) y)) +
                 psiU K data wbar Fail s F_arm (allPV K data s P) Ms L d R y +
-                (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min covCap) d (n + 1) y) +
-                (y : ℝ≥0∞) * (ν * covCap * termP K.p data wbar s Ms L (FCov y) Ppv d (n + 1) y) +
+                (y : ℝ≥0∞) * (ν * termO K.p data wbar s Ms L (fun _ => False) (hExtraRate x Lmax s_cap B_min) d (n + 1) y) +
+                (x : ℝ≥0∞) * (ν * termP K.p data wbar s Ms L (FCovW x Lmax y) Ppv d (n + 1) y) +
                 (y : ℝ≥0∞) * (landing * wbar * termO K.p data wbar s Ms L (fun _ => False) (gNew B_min) d (n + 1) y) +
                 (y : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * termO K.p data wbar s Ms L (fun _ => False) price d (n + 1) y) +
                 (failMass Fail + ((y + n : ℕ) : ℝ≥0∞) * failMass Fail) +
@@ -4497,15 +4662,15 @@ theorem goodBellman_finish
     (hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call))
     (hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none)
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
+    (hbp : BellmanParams x s_cap B_min)
     (L : QueryLog SigningSpec) (forgery : SignedMessage) (vh y : ℕ)
     (hverify : HashBound (Concrete.verify (⟨data.root, K.p⟩ : PublicKey) forgery.message forgery.signature) vh)
     (hy : vh ≤ y) :
-    GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (finishGame K.p data L forgery) y := by
+    GoodBellman K data wbar Fail x Lmax s_cap B_min model L (finishGame K.p data L forgery) y := by
   unfold finishGame
-  exact goodBellman_liftHash K data wbar Fail x Lmax s_cap B_min covCap model hcompat htrunc hMp hMi hsec
-    hparseD hkindD hfair hQ hbp hcov L _ _
-    (fun v y' => goodBellman_pure K data wbar Fail x Lmax s_cap B_min covCap model hfair.le_one hbp L forgery v y')
+  exact goodBellman_liftHash K data wbar Fail x Lmax s_cap B_min model hcompat htrunc hMp hMi hsec
+    hparseD hkindD hfair hQ hbp L _ _
+    (fun v y' => goodBellman_pure K data wbar Fail x Lmax s_cap B_min model hfair.le_one hbp L forgery v y')
     vh y hverify hy
 
 theorem goodBellman_advProg
@@ -4522,12 +4687,12 @@ theorem goodBellman_advProg
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay))
     {Cmax : ℕ} (hfair : FairS wbar Cmax Lmax) (hQ : x + digestAttemptLimit ≤ Cmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1) (vh : ℕ)
+    (hbp : BellmanParams x s_cap B_min) (vh : ℕ)
     (hverify : ∀ forgery : SignedMessage, HashBound (Concrete.verify (⟨data.root, K.p⟩ : PublicKey)
       forgery.message forgery.signature) vh) :
     ∀ (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (L : QueryLog SigningSpec) (a y : ℕ),
       NoRepeat M (L.map Sigma.fst) → OwnBound M a → a + vh ≤ y →
-        GoodBellman K data wbar Fail x Lmax s_cap B_min covCap model L (advProg K.p data M L) y := by
+        GoodBellman K data wbar Fail x Lmax s_cap B_min model L (advProg K.p data M L) y := by
   have hparseD : ∀ q call, model.Plain (ForsPotential.pblk K.p data q call) := fun q call =>
     hparse _ (msgInput_digestInput K.p data.root q.1 q.2 call)
   have hkindD : ∀ q call, K.tg.kind (ForsPotential.pblk K.p data q call) = .none := fun q call =>
@@ -4537,24 +4702,24 @@ theorem goodBellman_advProg
   | pure forgery =>
       intro L a y _ _ hy
       rw [advProg_pure]
-      exact goodBellman_finish K data wbar Fail x Lmax s_cap B_min covCap model hcompat htrunc hMp hMi hsec
-        hparseD hkindD hfair hQ hbp hcov L forgery vh y (hverify forgery) (by omega)
+      exact goodBellman_finish K data wbar Fail x Lmax s_cap B_min model hcompat htrunc hMp hMi hsec
+        hparseD hkindD hfair hQ hbp L forgery vh y (hverify forgery) (by omega)
   | query_bind input next ih =>
       intro L a y hnr hown hy
       rcases input with (draw | bytes) | message
       · rw [advProg_draw]
-        exact goodBellman_draw K data wbar Fail x Lmax s_cap B_min covCap model L draw _ y
+        exact goodBellman_draw K data wbar Fail x Lmax s_cap B_min model L draw _ y
           fun v => ih v L a y (hnr v) ((ownBound_draw draw next a).1 hown v) hy
       · rw [advProg_hash]
         obtain ⟨ha, hrest⟩ := (ownBound_hash bytes next a).1 hown
         obtain ⟨y', rfl⟩ : ∃ y', y = y' + 1 := ⟨y - 1, by omega⟩
-        exact goodBellman_ordinary K data wbar Fail x Lmax s_cap B_min covCap model hcompat htrunc hMp hMi hsec
-          hparseD hkindD hfair hQ hbp hcov L bytes _ y' fun v => ih v L (a - 1) y' (hnr v) (hrest v) (by omega)
+        exact goodBellman_ordinary K data wbar Fail x Lmax s_cap B_min model hcompat htrunc hMp hMi hsec
+          hparseD hkindD hfair hQ hbp L bytes _ y' fun v => ih v L (a - 1) y' (hnr v) (hrest v) (by omega)
       · rw [advProg_sign]
         obtain ⟨hnot, hrest⟩ := (noRepeat_sign message next _).1 hnr
         have hm : MsgLive L message := fun entry he heq => hnot (heq ▸ List.mem_map_of_mem he)
-        refine goodBellman_sign K data wbar Fail x Lmax s_cap B_min covCap model hMp hMi hMo hparse hmsg hfail hsearch
-          hfair.le_one hbp hcov message L hm _ y fun r => ih r _ a y ?_ ((ownBound_sign message next a).1 hown r) hy
+        refine goodBellman_sign K data wbar Fail x Lmax s_cap B_min model hMp hMi hMo hparse hmsg hfail hsearch
+          hfair.le_one hbp message L hm _ y fun r => ih r _ a y ?_ ((ownBound_sign message next a).1 hown r) hy
         rw [List.map_append]; exact hrest r
 
 end GoodBellman
@@ -4585,17 +4750,17 @@ theorem rest_boundBellman (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
       ∀ out ∈ support (interp K.tg K.initial model (finishRest K.p data m ρ digest) budget s1),
         out.1.1 = some none → (Lifetime.localDigestView digest).1 ∈ Fail)
     (hsearch : ∀ index lay, Keeps K.tg K.initial model (layerCostSearch K.p data index lay))
-    (x Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞)
+    (x Lmax : ℕ) (s_cap B_min : ℝ≥0∞)
     (hfair : FairS wbar (x + digestAttemptLimit) Lmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1)
+    (hbp : BellmanParams x s_cap B_min)
     (M : OracleComp (OracleWorld + SigningSpec) SignedMessage) (hnr : NoRepeat M [])
     (a : ℕ) (hown : OwnBound M a) (ha : a + verifierHashCalls ≤ x) (Q : ℕ)
     (known : Knowledge Coordinate) (hKinv : K.Inv (DebtState.start K.initial known)) :
     ∑' out, Pr{let z ← (interp K.tg K.initial model (advProg K.p data M []) Q
           (DebtState.start K.initial known))}[z = out] * (cHit * finalBellman K data [] out) ≤
       startVal wbar (bellmanUFn s_cap B_min x) x +
-      (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
-      (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
+      (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min) x) +
+      (x : ℝ≥0∞) * (ν * startVal wbar (covFnW x Lmax) x) +
       (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
       (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
       ((x + signatureLimit : ℕ) : ℝ≥0∞) * failMass Fail +
@@ -4623,8 +4788,8 @@ theorem rest_boundBellman (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
       farmCached := fun _ h => by cases h
       hpy := by omega
       hmy := by omega }
-  have hgood := goodBellman_advProg K data wbar Fail x Lmax s_cap B_min covCap model hcompat htrunc hMp hMi hMo
-    hsec hparse hmsg hfail hsearch hfair le_rfl hbp hcov verifierHashCalls
+  have hgood := goodBellman_advProg K data wbar Fail x Lmax s_cap B_min model hcompat htrunc hMp hMi hMo
+    hsec hparse hmsg hfail hsearch hfair le_rfl hbp verifierHashCalls
     (fun forgery => verify_hashBound _ _ _) M [] a x hnr hown ha Q start ∅ [] [] 0 [] 0 0 hB0
   refine hgood.trans (le_of_eq ?_)
   unfold potBellman
@@ -4639,8 +4804,7 @@ theorem rest_boundBellman (K : Ctx) (data : PublicData) (wbar : ℝ≥0∞)
     rw [ite_eq_right hnrec]
   have hF0 : FBellmanU s_cap B_min 0 x [] = bellmanUFn s_cap B_min x := funext fun e => by
     unfold FBellmanU SBellmanU SOnlyA SDelta bellmanUFn CoverAny NearAny; simp
-  have hFC0 : FCov x [] = covFn x := funext fun e => by
-    unfold FCov SCov covFn CoverAny; simp
+  have hFC0 : FCovW x Lmax x [] = covFnW x Lmax := rfl
   have hlp : livePV K.p data start [] [] = [] := rfl
   have hlp_len : (livePairs ([] : QueryLog SigningSpec) []).length = 0 := rfl
   rw [ite_eq_right hlt, ite_eq_right hnf, ite_eq_right hna0, hcwB0, one_mul, hpsi0, add_zero, hlp, hlp_len]
@@ -4673,15 +4837,15 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
     (remaining : RemainingOutputs) (prepared : (OtsKey → Option (Counter × Encoding)) × QueryCache HashSpec)
     (hprepared : prepared ∈ support (preparation keyOutput fixed highs remaining))
     (known : Knowledge Coordinate) (hk : known ∈ support (exposeR (aboveList prepared.1) (knownOf fixed)))
-    (wbar : ℝ≥0∞) (Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞)
+    (wbar : ℝ≥0∞) (Lmax : ℕ) (s_cap B_min : ℝ≥0∞)
     (hfair : FairS wbar (x + digestAttemptLimit) Lmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1) :
+    (hbp : BellmanParams x s_cap B_min) :
     cHit * Pr{let r ← (HiddenOutside.stoppedExperiment (sampleModel keyOutput highs remaining)
         (erase (trace (richProgram (internalize adversary) Q (truncateHash keyOutput)
           (sampleData keyOutput fixed highs remaining)))) known prepared.2)}[(HiddenReveal.StopOr RichWin) r] ≤
       (startVal wbar (bellmanUFn s_cap B_min x) x +
-       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
-       (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
+       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min) x) +
+       (x : ℝ≥0∞) * (ν * startVal wbar (covFnW x Lmax) x) +
        (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
        (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
        (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
@@ -4800,8 +4964,8 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
       (prepared_not_pair keyOutput fixed highs remaining prepared hprepared) Q
   have hmainB : ∑' out, Pr{let r ← run}[r = out] * (cHit * finalBellman K data [] out) ≤
       (startVal wbar (bellmanUFn s_cap B_min x) x +
-       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
-       (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
+       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min) x) +
+       (x : ℝ≥0∞) * (ν * startVal wbar (covFnW x Lmax) x) +
        (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
        (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
        (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
@@ -4819,7 +4983,7 @@ theorem sample_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversar
           finalBellman K data [] out := fun _ => rfl
       simp_rw [heq_f]
       refine (rest_boundBellman K data wbar Fset model hcompat htrunc hMp hMi hMo hsec hparse hmsg hclean hfail
-        hsearch x Lmax s_cap B_min covCap hfair hbp hcov M (noRepeat_internalize_adversary adversary hnr _) a
+        hsearch x Lmax s_cap B_min hfair hbp M (noRepeat_internalize_adversary adversary hnr _) a
         (internalize_ownBound adversary a hown _) hx (Q - keygenCost) known
         (inv_start keyOutput fixed highs remaining prepared known 0 hk)).trans (le_of_eq ?_)
       ring
@@ -4856,13 +5020,13 @@ set_option maxRecDepth 100000 in
 theorem small_seedFree_boundBellman (hb : 0 < keptHeight topLayer) (adversary : Adversary)
     (hnr : adversary.NoRepeat) (Q : ℕ) (hQ : Q < 2 ^ 256) (a x : ℕ)
     (hown : adversary.OwnBound a) (hx : a + verifierHashCalls ≤ x)
-    (wbar : ℝ≥0∞) (Lmax : ℕ) (s_cap B_min covCap : ℝ≥0∞)
+    (wbar : ℝ≥0∞) (Lmax : ℕ) (s_cap B_min : ℝ≥0∞)
     (hfair : FairS wbar (x + digestAttemptLimit) Lmax)
-    (hbp : BellmanParams x s_cap B_min) (hcov : covCap ≤ 1) :
+    (hbp : BellmanParams x s_cap B_min) :
     cHit * Pr{let r ← seedFreeExperiment (internalize adversary) Q}[Win r] ≤
       (startVal wbar (bellmanUFn s_cap B_min x) x +
-       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
-       (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
+       (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min) x) +
+       (x : ℝ≥0∞) * (ν * startVal wbar (covFnW x Lmax) x) +
        (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
        (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
        (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
@@ -4871,8 +5035,8 @@ theorem small_seedFree_boundBellman (hb : 0 < keptHeight topLayer) (adversary : 
         ((x : ℝ≥0∞) * ν) * (signatureLimit : ℝ≥0∞)) * expectedFail := by
   refine le_trans (mul_le_mul_right (seedFree_le_stopped adversary Q aboveList) cHit) ?_
   set A := startVal wbar (bellmanUFn s_cap B_min x) x +
-    (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min covCap) x) +
-    (x : ℝ≥0∞) * (ν * covCap * startVal wbar (covFn x) x) +
+    (x : ℝ≥0∞) * (ν * startVal wbar (hExtraRate x Lmax s_cap B_min) x) +
+    (x : ℝ≥0∞) * (ν * startVal wbar (covFnW x Lmax) x) +
     (x : ℝ≥0∞) * (landing * wbar * startVal wbar (gNew B_min) x) +
     (x : ℝ≥0∞) * ((x : ℝ≥0∞) * ν * landing * wbar * startVal wbar price x) +
     (x : ℝ≥0∞) * (cNearDrop * (s_cap + 3 * deltaCap B_min) * ν) +
@@ -4896,7 +5060,7 @@ theorem small_seedFree_boundBellman (hb : 0 < keptHeight topLayer) (adversary : 
   refine tsum_bound_le _ _ A C _ fun prepared hprepared => ?_
   refine le_trans (tsum_bound_le _ _ A C (fun _ => failMass (failSet prepared.1))
     fun known hk => sample_boundBellman hb adversary hnr Q hQ a x hown hx keyOutput fixed highs remaining
-      prepared hprepared known hk wbar Lmax s_cap B_min covCap hfair hbp hcov) ?_
+      prepared hprepared known hk wbar Lmax s_cap B_min hfair hbp) ?_
   refine add_le_add le_rfl (mul_le_mul_right ?_ _)
   rw [ENNReal.tsum_mul_right]
   exact mul_le_of_le_one_left' (OracleComp.tsum_prEvent_le_one _)

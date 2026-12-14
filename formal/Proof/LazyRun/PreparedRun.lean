@@ -362,7 +362,7 @@ theorem noQ_sequenceFin {bad : HashInput → Prop} [DecidablePred bad] {α : Typ
         fun _ => trivial
 
 theorem msg_not_graph (parameter : PublicParameter) (position : Position) (payload x : HashInput)
-    (hlen : payload.length ≠ 2 * hashBytes + 56) (hx : IsMsgInput x) :
+    (hlen : payload.length ≠ 2 * hashBytes + 38) (hx : IsMsgInput x) :
     x ≠ tweakableHashInput parameter position.domain payload := by
   obtain ⟨p', root, message, randomness, rfl⟩ := hx
   exact messageDigestInput_ne_tweakable _ _ _ _ _ _ _ hlen

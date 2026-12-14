@@ -13,10 +13,10 @@ of the one could be the first valid encoding of the other, and then the signatur
 under this key signs what the one signs. A table without such a pair has `NoEncClash`.
 
 In a uniform table, two given users have the same parameter, and a given encoding of the one is
-the first valid encoding of the same key of the other, with probability at most `2^-288`: the
+the first valid encoding of the same key of the other, with probability at most `2^-320`: the
 parameter and the first `n` bytes of the encoding of the one are uniform given the encodings of the
 other, and a key has one first valid encoding. So `NoEncClash` fails with probability at most
-`N (N - 1) / 2 · 2 · (|KeyAt| · 2^32) / 2^288` (`average_not_noEncClash_le`).
+`N (N - 1) / 2 · 2 · (|KeyAt| · 2^32) / 2^320` (`average_not_noEncClash_le`).
 -/
 
 open ENNReal
@@ -100,7 +100,7 @@ theorem average_encClash_term_le {u v : Fin N} (huv : u ≠ v) (key : KeyAt) (c 
     average (fun T : Table N =>
         if param T u = param T v ∧ FirstValidT T u key c ∧
           encLoT T v key c' = encLoT T u key c then (1 : ℝ≥0∞) else 0) ≤
-      1 / 2 ^ 144 * (1 / 2 ^ 144 * average (fun T : Table N =>
+      1 / 2 ^ 160 * (1 / 2 ^ 160 * average (fun T : Table N =>
         if FirstValidT T u key c then (1 : ℝ≥0∞) else 0)) := by
   have hne : ∀ k, encC u key k ≠ encC v key c' := fun k h => huv (encC_inj h).1
   have hparuv : paramC (N := N) u ≠ paramC v :=
@@ -119,7 +119,7 @@ theorem average_encClash_term_le {u v : Fin N} (huv : u ≠ v) (key : KeyAt) (c 
     (fun T => param T u)
     (fun T r => firstValidT_update (fun k => encC_ne_paramC u v key k) r)
     (fun T r => Function.update_of_ne hparuv _ _)
-  rw [show (Fintype.card (Val (encC (N := N) v key c')) : ℝ≥0∞) = 2 ^ 144 from
+  rw [show (Fintype.card (Val (encC (N := N) v key c')) : ℝ≥0∞) = 2 ^ 160 from
     card_partC_of_width rfl] at h1
   rw [card_paramC] at h2
   refine (average_mono fun T => ite_one_le_of_imp ?_).trans (h1.trans
@@ -137,15 +137,15 @@ noncomputable def encClashes (u v : Fin N) (T : Table N) : ℝ≥0∞ :=
 
 theorem card_counter : Fintype.card Counter = 2 ^ 32 := Fintype.card_bitVec 32
 
-/-- The clashes of two users, on average: `2^-288` for every encoding of the one. -/
+/-- The clashes of two users, on average: `2^-320` for every encoding of the one. -/
 theorem average_encClashes_le {u v : Fin N} (huv : u ≠ v) :
-    average (encClashes u v) ≤ Fintype.card KeyAt * 2 ^ 32 * (1 / 2 ^ 144 * (1 / 2 ^ 144)) := by
+    average (encClashes u v) ≤ Fintype.card KeyAt * 2 ^ 32 * (1 / 2 ^ 160 * (1 / 2 ^ 160)) := by
   classical
   have hterm : ∀ (key : KeyAt) (c' : Counter),
       average (fun T : Table N => ∑ c : Counter,
         if param T u = param T v ∧ FirstValidT T u key c ∧
           encLoT T v key c' = encLoT T u key c then (1 : ℝ≥0∞) else 0) ≤
-        1 / 2 ^ 144 * (1 / 2 ^ 144) := by
+        1 / 2 ^ 160 * (1 / 2 ^ 160) := by
     intro key c'
     rw [average_sum_finset]
     refine (Finset.sum_le_sum fun c _ => average_encClash_term_le huv key c c').trans ?_
@@ -159,9 +159,9 @@ theorem average_encClashes_le {u v : Fin N} (huv : u ≠ v) :
         unfold encClashes
         rw [average_sum_finset]
         exact Finset.sum_congr rfl fun key _ => average_sum_finset _ _
-    _ ≤ ∑ _key : KeyAt, ∑ _c' : Counter, 1 / 2 ^ 144 * (1 / 2 ^ 144) :=
+    _ ≤ ∑ _key : KeyAt, ∑ _c' : Counter, 1 / 2 ^ 160 * (1 / 2 ^ 160) :=
         Finset.sum_le_sum fun key _ => Finset.sum_le_sum fun c' _ => hterm key c'
-    _ = Fintype.card KeyAt * 2 ^ 32 * (1 / 2 ^ 144 * (1 / 2 ^ 144)) := by
+    _ = Fintype.card KeyAt * 2 ^ 32 * (1 / 2 ^ 160 * (1 / 2 ^ 160)) := by
         simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
         rw [card_counter, mul_assoc]
         norm_num
@@ -170,10 +170,10 @@ theorem average_encClashes_le {u v : Fin N} (huv : u ≠ v) :
 
 /-- **A uniform table has an encoding of a user that is the first valid encoding of the same key
 of another user with the same parameter with probability at most
-`N (N - 1) / 2 · 2 · (|KeyAt| · 2^32) / 2^288`.** -/
+`N (N - 1) / 2 · 2 · (|KeyAt| · 2^32) / 2^320`.** -/
 theorem average_not_noEncClash_le :
     average (fun T : Table N => if NoEncClash T then (0 : ℝ≥0∞) else 1) ≤
-      (N * (N - 1) / 2 : ℕ) * (2 * (Fintype.card KeyAt * 2 ^ 32) / 2 ^ 288) := by
+      (N * (N - 1) / 2 : ℕ) * (2 * (Fintype.card KeyAt * 2 ^ 32) / 2 ^ 320) := by
   classical
   have hpoint : ∀ T : Table N, (if NoEncClash T then (0 : ℝ≥0∞) else 1) ≤
       ∑ v : Fin N, ∑ u : Fin N,
@@ -221,7 +221,7 @@ theorem average_not_noEncClash_le :
           (fun _ _ => zero_le) (Finset.mem_univ v))
         rw [ite_eq_left hgt]
         exact hone.trans le_add_self
-  have h288 : (1 : ℝ≥0∞) / 2 ^ 144 * (1 / 2 ^ 144) = (2 ^ 288)⁻¹ := by
+  have h320 : (1 : ℝ≥0∞) / 2 ^ 160 * (1 / 2 ^ 160) = (2 ^ 320)⁻¹ := by
     simp only [one_div]
     rw [← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), ← pow_add]
   refine (average_mono hpoint).trans ?_
@@ -234,7 +234,7 @@ theorem average_not_noEncClash_le :
     rw [average_add]
     refine (add_le_add (average_encClashes_le (ne_of_lt huv))
       (average_encClashes_le (ne_of_lt huv).symm)).trans (le_of_eq ?_)
-    rw [h288, ← two_mul, div_eq_mul_inv]
+    rw [h320, ← two_mul, div_eq_mul_inv]
     ring
   · simp only [ite_eq_right huv]
     exact (average_const 0).le

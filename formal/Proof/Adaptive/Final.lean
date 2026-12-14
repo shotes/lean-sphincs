@@ -8,7 +8,7 @@ public import Proof.Adaptive.Transfer
 
 /-! The assembly of the adaptive signing bound: the random-oracle bound `rom_adaptive_le` carried to the
 spec (`Spec.signsWithin_of_rom`), with a certificate over `limit + 1` signatures, gives the failure
-`(q + 1) · 2^-144`. -/
+`(q + 1) · 2^-160`. -/
 
 open OracleComp OracleSpec ENNReal
 
@@ -28,39 +28,39 @@ namespace leanSphincs.Spec
 
 open Model Signing
 
-/-- The failure of the assembly is at most `(q + 1) · 2^-144`: below `2^144` own calls, `q + 1` times
-`(N + 1) b + 2^-200`; from `2^144` on, the right side is at least one. -/
-theorem min_failure_le {N H : ℕ} {b : ℝ≥0∞} (hH : H < 2 ^ 144)
-    (hb : ((N + 1 : ℕ) : ℝ≥0∞) * b + 2⁻¹ ^ 200 ≤ 2⁻¹ ^ 144) (q : ℕ) :
+/-- The failure of the assembly is at most `(q + 1) · 2^-160`: below `2^160` own calls, `q + 1` times
+`(N + 1) b + 2^-180`; from `2^160` on, the right side is at least one. -/
+theorem min_failure_le {N H : ℕ} {b : ℝ≥0∞} (hH : H < 2 ^ 160)
+    (hb : ((N + 1 : ℕ) : ℝ≥0∞) * b + 2⁻¹ ^ 180 ≤ 2⁻¹ ^ 160) (q : ℕ) :
     min 1 (((q + N + 1 : ℕ) : ℝ≥0∞) * b + ((q + H : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
-      ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 144 := by
-  rcases lt_or_ge q (2 ^ 144) with hq | hq
+      ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 160 := by
+  rcases lt_or_ge q (2 ^ 160) with hq | hq
   · refine min_le_of_right_le ?_
     have h1 : ((q + N + 1 : ℕ) : ℝ≥0∞) * b ≤ ((q : ℝ≥0∞) + 1) * (((N + 1 : ℕ) : ℝ≥0∞) * b) := by
       rw [← mul_assoc]
       gcongr
       have : q + N + 1 ≤ (q + 1) * (N + 1) := by nlinarith
       exact_mod_cast this
-    have hqH : (q + H) ^ 2 ≤ 2 ^ 290 :=
-      calc (q + H) ^ 2 ≤ (2 ^ 145) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-        _ = 2 ^ 290 := by rw [← pow_mul]
-    have h2 : ((q + H : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 200 := by
+    have hqH : (q + H) ^ 2 ≤ 2 ^ 322 :=
+      calc (q + H) ^ 2 ≤ (2 ^ 161) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+        _ = 2 ^ 322 := by rw [← pow_mul]
+    have h2 : ((q + H : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 180 := by
       refine le_trans ?_ (le_mul_of_one_le_left (by positivity) le_add_self)
       rw [ENNReal.div_le_iff (by positivity) (by simp)]
-      calc ((q + H : ℕ) : ℝ≥0∞) ^ 2 ≤ 2 ^ 290 := by exact_mod_cast hqH
-        _ ≤ 2 ^ 309 := pow_le_pow_right₀ one_le_two (by norm_num)
-        _ = 2⁻¹ ^ 200 * 2 ^ 509 := by
-          rw [show (2 : ℝ≥0∞) ^ 509 = 2 ^ 200 * 2 ^ 309 by rw [← pow_add], ← mul_assoc, ← mul_pow,
+      calc ((q + H : ℕ) : ℝ≥0∞) ^ 2 ≤ 2 ^ 322 := by exact_mod_cast hqH
+        _ ≤ 2 ^ 329 := pow_le_pow_right₀ one_le_two (by norm_num)
+        _ = 2⁻¹ ^ 180 * 2 ^ 509 := by
+          rw [show (2 : ℝ≥0∞) ^ 509 = 2 ^ 180 * 2 ^ 329 by rw [← pow_add], ← mul_assoc, ← mul_pow,
             ENNReal.inv_mul_cancel two_ne_zero ofNat_ne_top, one_pow, one_mul]
-    calc _ ≤ ((q : ℝ≥0∞) + 1) * (((N + 1 : ℕ) : ℝ≥0∞) * b) + ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 200 :=
+    calc _ ≤ ((q : ℝ≥0∞) + 1) * (((N + 1 : ℕ) : ℝ≥0∞) * b) + ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 180 :=
           add_le_add h1 h2
-      _ = ((q : ℝ≥0∞) + 1) * (((N + 1 : ℕ) : ℝ≥0∞) * b + 2⁻¹ ^ 200) := (mul_add _ _ _).symm
+      _ = ((q : ℝ≥0∞) + 1) * (((N + 1 : ℕ) : ℝ≥0∞) * b + 2⁻¹ ^ 180) := (mul_add _ _ _).symm
       _ ≤ _ := by gcongr
   · refine min_le_of_left_le ?_
-    have h : (2 : ℝ≥0∞) ^ 144 ≤ (q : ℝ≥0∞) + 1 := by
-      have : ((2 ^ 144 : ℕ) : ℝ≥0∞) ≤ ((q + 1 : ℕ) : ℝ≥0∞) := by exact_mod_cast (by omega)
+    have h : (2 : ℝ≥0∞) ^ 160 ≤ (q : ℝ≥0∞) + 1 := by
+      have : ((2 ^ 160 : ℕ) : ℝ≥0∞) ≤ ((q + 1 : ℕ) : ℝ≥0∞) := by exact_mod_cast (by omega)
       rwa [Nat.cast_pow, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] at this
-    calc (1 : ℝ≥0∞) = 2 ^ 144 * 2⁻¹ ^ 144 := by
+    calc (1 : ℝ≥0∞) = 2 ^ 160 * 2⁻¹ ^ 160 := by
           rw [← mul_pow, ENNReal.mul_inv_cancel two_ne_zero ofNat_ne_top, one_pow]
       _ ≤ _ := by gcongr
 
@@ -71,9 +71,9 @@ theorem signsWithin_of_certificateN (p : Profile) (T : ℕ) {z Mg Mc : ℝ≥0�
     (hg : letI := p.params; (1 - landFail) * z + landFail * z * Mg ≤ Mg) (hg1 : z ≤ Mg)
     (hc : letI := p.params; (1 - encodeFail) * z + encodeFail * z * Mc ≤ Mc) (hc1 : z ≤ Mc)
     (hmain : letI := p.params;
-      ((p.limit + 1 : ℕ) : ℝ≥0∞) * freshBound z Mg Mc T + 2⁻¹ ^ 200 ≤ 2⁻¹ ^ 144)
-    (hH : honestCalls p < 2 ^ 144) :
-    SignsWithin (scheme p) p.limit (signFixed + T) fun q ↦ ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 144 := by
+      ((p.limit + 1 : ℕ) : ℝ≥0∞) * freshBound z Mg Mc T + 2⁻¹ ^ 180 ≤ 2⁻¹ ^ 160)
+    (hH : honestCalls p < 2 ^ 160) :
+    SignsWithin (scheme p) p.limit (signFixed + T) fun q ↦ ((q : ℝ≥0∞) + 1) * 2⁻¹ ^ 160 := by
   let := p.params
   refine (signsWithin_of_rom p T
     (fun q ↦ ((q + p.limit + 1 : ℕ) : ℝ≥0∞) * freshBound z Mg Mc T)

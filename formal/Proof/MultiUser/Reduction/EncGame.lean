@@ -18,11 +18,11 @@ The potential `encPot pk known base` of `Reduction/EncPotential.lean` bounds the
 * hence a tail and a signature do not raise the potential in expectation, from a state where every
   key with a revealed encoding is searched (`expectedValue_encPot_revealTail_le`,
   `expectedValue_encPot_signVia_le`);
-* a hash call raises it by at most `sharing pk / 2^144` (`expectedValue_encPot_lazyHash_le`, whose
+* a hash call raises it by at most `sharing pk / 2^160` (`expectedValue_encPot_lazyHash_le`, whose
   hypothesis on the searches is `KInv.searched_of_ins`).
 
 So `EncColl` at the end of the game has probability at most the potential at the start and
-`sharing pk / 2^144` per hash call of the adversary and of the verification
+`sharing pk / 2^160` per hash call of the adversary and of the verification
 (`expectedValue_encColl_le`); after the reveal of the public keys the potential is zero
 (`expectedValue_encColl_le_start`).
 -/
@@ -166,10 +166,10 @@ theorem expectedValue_encPot_signVia_le {z : SimState N} (hord : EncOrdered z.2.
 /-! ## The game -/
 
 /-- The potential of the collisions with signed encodings in the game: the potential, and
-`sharing pk / 2^144` for every hash call left in the budget. -/
+`sharing pk / 2^160` for every hash call left in the budget. -/
 noncomputable def encGamePot (pk : Fin N → PublicKey) (qH : ℕ) (s : GameState N × SimState N) :
     ℝ≥0∞ :=
-  encPot pk s.2.2.known s.2.2.base + ((qH - s.1.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)
+  encPot pk s.2.2.known s.2.2.base + ((qH - s.1.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)
 
 /-- No query of the adversary raises the potential of the collisions in expectation. -/
 theorem encGamePot_step (qH : ℕ) :
@@ -180,33 +180,33 @@ theorem encGamePot_step (qH : ℕ) :
     (fun g z _ => ?_) (fun request g z h _ => ?_)
   · change expectedValue _ (fun w : Rng × SimState N =>
         encPot pk w.2.2.known w.2.2.base +
-        ((qH - (g.hashes + 1) : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)) ≤
-      encPot pk z.2.known z.2.base + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)
+        ((qH - (g.hashes + 1) : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)) ≤
+      encPot pk z.2.known z.2.base + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)
     rw [expectedValue_add, budget_succ hlt, ← add_assoc, add_right_comm, expectedValue_const]
     exact add_le_add_left (expectedValue_encPot_lazyHash_le h.1.fresh
       (fun _ _ _ _ hins => h.1.searched_of_ins hins) x) _
   · exact le_rfl
   · change expectedValue _ (fun w : Option (Signature × Index × Sel) × SimState N =>
-        encPot pk w.2.2.known w.2.2.base + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)) ≤
-      encPot pk z.2.known z.2.base + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)
+        encPot pk w.2.2.known w.2.2.base + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)) ≤
+      encPot pk z.2.known z.2.base + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)
     rw [expectedValue_add, expectedValue_const]
     exact add_le_add_left (expectedValue_encPot_signVia_le h.1.enc _ _ _) _
 
 open Classical in
 /-- **The collisions with signed encodings in the game**: their probability is at most the
-potential at the start and `sharing pk / 2^144` per hash call of the adversary and of the
+potential at the start and `sharing pk / 2^160` per hash call of the adversary and of the
 verification. -/
 theorem expectedValue_encColl_le (qH : ℕ) (A : Main N) {z : SimState N} (hz : LInv pk ({}, z)) :
     expectedValue ((simulateQ lazyGame (play qH A pk)).run z)
         (fun b => if EncColl b.2.2.known b.2.2.base then 1 else 0) ≤
-      encPot pk z.2.known z.2.base + (qH : ℝ≥0∞) * (sharing pk / 2 ^ 144) :=
+      encPot pk z.2.known z.2.base + (qH : ℝ≥0∞) * (sharing pk / 2 ^ 160) :=
   expectedValue_lazy_play_le qH A (encGamePot pk qH) (encGamePot_step qH) hz _
     fun _ _ hs => (indicator_encColl_le hs.1.params).trans le_self_add
 
 open Classical in
 /-- **The collisions with signed encodings, after the reveal of the public keys**: when the
 revealed public keys are different, the game with them has a collision with a signed encoding with
-probability at most `sharing pk / 2^144` per hash call of the adversary and of the
+probability at most `sharing pk / 2^160` per hash call of the adversary and of the
 verification. -/
 theorem expectedValue_encColl_le_start (qH : ℕ) (A : Main N) {w : (Fin N → PublicKey) × SimState N}
     (hw : w ∈ support ((simulateQ (lazySim (builder N).graph)
@@ -215,7 +215,7 @@ theorem expectedValue_encColl_le_start (qH : ℕ) (A : Main N) {w : (Fin N → P
     (hinj : Function.Injective w.1) :
     expectedValue ((simulateQ lazyGame (play qH A w.1)).run w.2)
         (fun b => if EncColl b.2.2.known b.2.2.base then 1 else 0) ≤
-      (qH : ℝ≥0∞) * (sharing w.1 / 2 ^ 144) := by
+      (qH : ℝ≥0∞) * (sharing w.1 / 2 ^ 160) := by
   obtain ⟨-, hb, -, hk, -⟩ := start_of_mem_publicKeys hw
   have h := expectedValue_encColl_le qH A (linv_start hw hinj)
   rwa [encPot_eq_zero w.1 hk hb, zero_add] at h

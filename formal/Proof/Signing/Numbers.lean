@@ -13,9 +13,9 @@ open ENNReal
 
 namespace leanSphincs.Signing
 
-/-- The share of hash outputs whose 36 digits do not sum to 340. -/
+/-- The share of hash outputs whose 40 digits do not sum to 375. -/
 noncomputable def rejectShare : ℝ≥0∞ :=
-  1 - (12971737023669964696945882972726250491320 : ℝ≥0∞) / 2 ^ 144
+  1 - (724418366804487518629039186501598504944906880 : ℝ≥0∞) / 2 ^ 160
 
 /-- A lower bound on a power of a ratio of naturals, from an inequality of naturals. -/
 theorem le_pow_of_nat {z L : ℝ} {a b c n : ℕ} (hz : z = (b : ℝ) / a) (hL : L = c) (ha : 0 < a)
@@ -46,7 +46,7 @@ theorem pow_le_tiny {x : ℝ} {c d : ℕ} (a b : ℕ) (hx : x = (c : ℝ) / d) (
 
 /-- The reject share as a real number. -/
 theorem rejectShare_eq : rejectShare =
-    ENNReal.ofReal (1 - 12971737023669964696945882972726250491320 / 2 ^ 144) := by
+    ENNReal.ofReal (1 - 724418366804487518629039186501598504944906880 / 2 ^ 160) := by
   unfold rejectShare
   simp (disch := positivity) only [ENNReal.ofReal_sub, ENNReal.ofReal_one,
     ENNReal.ofReal_div_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_ofNat]

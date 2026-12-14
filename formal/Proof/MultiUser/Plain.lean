@@ -88,8 +88,16 @@ for that user. -/
 theorem exists_userLog_iff {n : ℕ} (L : QueryLog (SigningOracle n M Sig)) (u : Fin n) (m : M)
     (signature : Sig) :
     (∃ entry ∈ userLog L u, entry.1 = m ∧ entry.2 = some signature) ↔
-      ∃ entry ∈ L, entry.1 = (u, m) ∧ entry.2 = some signature :=
-  exists_guessedEntry_iff u L m signature
+      ∃ entry ∈ L, entry.1 = (u, m) ∧ entry.2 = some signature := by
+  constructor
+  · rintro ⟨e, he, h1, h2⟩
+    obtain ⟨e', he', hee'⟩ := List.mem_filterMap.mp he
+    split_ifs at hee' with hu
+    cases hee'
+    exact ⟨e', he', Prod.ext hu h1, h2⟩
+  · rintro ⟨e, he, h1, h2⟩
+    refine ⟨⟨e.1.2, e.2⟩, List.mem_filterMap.mpr ⟨e, he, ?_⟩, congrArg Prod.snd h1, h2⟩
+    simp [congrArg Prod.fst h1]
 
 /-- The entries of a list of pairs that are about user `u`, without the user. -/
 def userEntries {n : ℕ} {Req Resp : Type} (L : List ((Fin n × Req) × Resp)) (u : Fin n) :

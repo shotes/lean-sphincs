@@ -252,24 +252,24 @@ theorem AllIn.layerPath (sk : Seeded.SecretKey) (lay : Layer) (tree : TreeIndex)
 
 /-! ### The classes -/
 
-/-- A randomizer input is 128 bytes. -/
+/-- A randomizer input is 112 bytes. -/
 theorem length_of_mem_randomizerClass {x : HashInput} (hx : x ∈ randomizerClass) :
-    x.length = 128 := by
+    x.length = 112 := by
   obtain ⟨prf, P, m, rfl⟩ := hx
   have := hashBytes_eq
   rw [Security.randomizerHashInput_length]
   omega
 
-/-- A digest input is 132 bytes. -/
-theorem length_of_mem_digestClass {x : HashInput} (hx : x ∈ digestClass) : x.length = 132 := by
+/-- A digest input is 120 bytes. -/
+theorem length_of_mem_digestClass {x : HashInput} (hx : x ∈ digestClass) : x.length = 120 := by
   obtain ⟨P, root, m, R, rfl⟩ := hx
   have := hashBytes_eq
   rw [Security.messageDigestInput_length']
   omega
 
-/-- An encoding input is 62 bytes. -/
+/-- An encoding input is 66 bytes. -/
 theorem length_of_mem_encodingClass {lay : Layer} {x : HashInput} (hx : x ∈ encodingClass lay) :
-    x.length = 62 := by
+    x.length = 66 := by
   obtain ⟨P, tree, leaf, msg, c, hmsg, rfl⟩ := hx
   have := hashBytes_eq
   have hc : (bytesBE 4 c).length = 4 := bytesBE_length 4 c

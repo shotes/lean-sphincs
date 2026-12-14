@@ -14,7 +14,7 @@ namespace leanSphincs.Spec
 theorem layer_tree (H : Hashes Id) (hH : H.Sized) (P S : Bytes) (hP : P.length = N)
     (hS : S.length = 32) (layer tree : ℕ) :
     ((List.range (2 ^ 5)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).2 =
-        32 * (5 + V * (W - 1) + 6) ∧
+        32 * (6 + V * (W - 1) + 7) ∧
       (Gen.merkle (Gen.treeNode (counted H) P layer tree) 5
         ((List.range (2 ^ 5)).mapM fun j ↦ Gen.wotsPk (counted H) P S layer tree j).1).2 = 31 ∧
       (((Gen.merkle (Gen.treeNode (counted H) P layer tree) 5
@@ -31,7 +31,7 @@ theorem layer_tree (H : Hashes Id) (hH : H.Sized) (P S : Bytes) (hP : P.length =
     obtain ⟨j, _, rfl⟩ := hx
     exact (wotsPk_calls H hH P S layer tree j hP hS).1
   refine ⟨?_, ?_, ?_⟩
-  · rw [Counted.mapM_snd_const _ (5 + V * (W - 1) + 6) _ fun j _ ↦
+  · rw [Counted.mapM_snd_const _ (6 + V * (W - 1) + 7) _ fun j _ ↦
       (wotsPk_calls H hH P S layer tree j hP hS).2, List.length_range]
     norm_num
   · rw [merkle_calls _ hnode 5 _ hlen hleaf]
@@ -49,8 +49,8 @@ theorem layer_height (layer : ℕ) (h : layer < 2) : LAYERS.getD layer 0 = 5 := 
 theorem signLayer_calls_le (H : Hashes Id) (hH : H.Sized) (sk : SecretKey) (hsk : sk.WellFormed)
     (index layer : ℕ) (M : Bytes) (hM : M.length = N) :
     (Gen.signLayer (counted H) sk index layer M).2 ≤
-      layerTries H sk index layer M + (5 + T) +
-        (if layer < 2 then 32 * (5 + V * (W - 1) + 6) + 31 else 0) := by
+      layerTries H sk index layer M + (6 + T) +
+        (if layer < 2 then 32 * (6 + V * (W - 1) + 7) + 31 else 0) := by
   unfold Gen.signLayer layerTries
   have hw := wotsSign_calls_le H hH sk.P sk.S layer (position index layer).1
     (position index layer).2 M hsk.P hsk.S hM

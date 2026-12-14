@@ -6,8 +6,8 @@ public import Proof.Spec.Codec
 
 set_option backward.isDefEq.respectTransparency false
 
-/-! Decoders for the byte encoding of `Proof/Spec/Codec.lean`: every 32-byte seed, 36-byte message and
-5,646-byte signature is the encoding of one of the proofs' seeds, messages and signatures. -/
+/-! Decoders for the byte encoding of `Proof/Spec/Codec.lean`: every 32-byte seed, 40-byte message and
+6,772-byte signature is the encoding of one of the proofs' seeds, messages and signatures. -/
 
 open OracleComp OracleSpec
 
@@ -234,14 +234,14 @@ theorem decSeed_uniform :
   let := SampleableType.ofFintype MasterSeed
   exact SampleableType.map_uniformSample_evalDistEq_of_bijective decSeed_bijective
 
-/-- The proofs' message of 36 bytes. -/
-def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytesLE 36 m.toList
+/-- The proofs' message of 40 bytes. -/
+def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytesLE 40 m.toList
 
 theorem encMessage_decMessage (m : Vector UInt8 MSG_LEN) :
     encMessage (decMessage m) = m.toList :=
   bytesLE_ofBytesLE m.length_toList
 
-/-- The proofs' signature of a byte string (any signature when it is not 5,646 bytes). -/
+/-- The proofs' signature of a byte string (any signature when it is not 6,772 bytes). -/
 def decSignature (p : Profile) (sig : Bytes) : @Signature p.params :=
   @deserializeSignature p.params sig
 

@@ -15,9 +15,9 @@ a potential at the start bounds the expectation of whatever it bounds at the end
 
 Two potentials:
 
-* the cost of the guesses, plus `2N / 2^256 + 2 · sharing pk / 2^144` per hash call that the
+* the cost of the guesses, plus `2N / 2^256 + 2 · sharing pk / 2^160` per hash call that the
   adversary and the verification still have (`costPot`);
-* the flag, plus `sharing pk / 2^144` per hash call that they still have (`flagPot`).
+* the flag, plus `sharing pk / 2^160` per hash call that they still have (`flagPot`).
 
 Here `sharing pk` bounds the number of users with one parameter (`Reduction/LazyHash.lean`). A
 signature changes neither the cost nor the flag (`cost_flag_of_mem_signVia`).
@@ -92,10 +92,10 @@ theorem budget_succ {qH n : ℕ} (h : n < qH) (c : ℝ≥0∞) :
 /-! ## The cost of the guesses -/
 
 /-- The potential of the cost of the guesses: the cost so far, and `2N / 2^256 + 2 · sharing pk /
-2^144` for every hash call left in the budget. -/
+2^160` for every hash call left in the budget. -/
 noncomputable def costPot (pk : Fin N → PublicKey) (qH : ℕ) (s : GameState N × SimState N) :
     ℝ≥0∞ :=
-  s.2.2.cost + ((qH - s.1.hashes : ℕ) : ℝ≥0∞) * (2 * N / 2 ^ 256 + 2 * sharing pk / 2 ^ 144)
+  s.2.2.cost + ((qH - s.1.hashes : ℕ) : ℝ≥0∞) * (2 * N / 2 ^ 256 + 2 * sharing pk / 2 ^ 160)
 
 /-- No query of the adversary raises the potential of the cost in expectation. -/
 theorem costPot_step (qH : ℕ) :
@@ -115,21 +115,21 @@ theorem costPot_step (qH : ℕ) :
     rw [(cost_flag_of_mem_signVia hw).1]
     rfl
 
-/-- **The cost of the guesses in the game**: at most `2N / 2^256 + 2 · sharing pk / 2^144` per
+/-- **The cost of the guesses in the game**: at most `2N / 2^256 + 2 · sharing pk / 2^160` per
 hash call of the adversary and of the verification, above the cost at the start. -/
 theorem expectedValue_cost_le (qH : ℕ) (A : Main N) {z : SimState N} (hz : LInv pk ({}, z)) :
     expectedValue ((simulateQ lazyGame (play qH A pk)).run z) (fun b => b.2.2.cost) ≤
-      z.2.cost + (qH : ℝ≥0∞) * (2 * N / 2 ^ 256 + 2 * sharing pk / 2 ^ 144) :=
+      z.2.cost + (qH : ℝ≥0∞) * (2 * N / 2 ^ 256 + 2 * sharing pk / 2 ^ 160) :=
   expectedValue_lazy_play_le qH A (costPot pk qH) (costPot_step qH) hz _
     fun _ _ _ => le_self_add
 
 /-! ## The flag -/
 
-/-- The potential of the flag: the flag, and `sharing pk / 2^144` for every hash call left in the
+/-- The potential of the flag: the flag, and `sharing pk / 2^160` for every hash call left in the
 budget. -/
 noncomputable def flagPot (pk : Fin N → PublicKey) (qH : ℕ) (s : GameState N × SimState N) :
     ℝ≥0∞ :=
-  (if s.2.1.flag = true then 1 else 0) + ((qH - s.1.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)
+  (if s.2.1.flag = true then 1 else 0) + ((qH - s.1.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)
 
 /-- No query of the adversary raises the potential of the flag in expectation. -/
 theorem flagPot_step (qH : ℕ) :
@@ -139,8 +139,8 @@ theorem flagPot_step (qH : ℕ) :
     (fun g z _ => ?_) (fun request g z h _ => ?_)
   · change expectedValue _ (fun w : Rng × SimState N =>
         (if w.2.1.flag = true then (1 : ℝ≥0∞) else 0) +
-        ((qH - (g.hashes + 1) : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)) ≤
-      (if z.1.flag = true then 1 else 0) + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 144)
+        ((qH - (g.hashes + 1) : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)) ≤
+      (if z.1.flag = true then 1 else 0) + ((qH - g.hashes : ℕ) : ℝ≥0∞) * (sharing pk / 2 ^ 160)
     rw [expectedValue_add, budget_succ hlt, ← add_assoc, add_right_comm, expectedValue_const]
     exact add_le_add_left (expectedValue_flag_lazyHash_le h.1.params h.1.fresh x) _
   · exact le_rfl
@@ -150,12 +150,12 @@ theorem flagPot_step (qH : ℕ) :
     rw [(cost_flag_of_mem_signVia hw).2]
     rfl
 
-/-- **The flag in the game**: set with probability at most `sharing pk / 2^144` per hash call of
+/-- **The flag in the game**: set with probability at most `sharing pk / 2^160` per hash call of
 the adversary and of the verification, if not set at the start. -/
 theorem expectedValue_flag_le (qH : ℕ) (A : Main N) {z : SimState N} (hz : LInv pk ({}, z)) :
     expectedValue ((simulateQ lazyGame (play qH A pk)).run z)
         (fun b => if b.2.1.flag = true then 1 else 0) ≤
-      (if z.1.flag = true then 1 else 0) + (qH : ℝ≥0∞) * (sharing pk / 2 ^ 144) :=
+      (if z.1.flag = true then 1 else 0) + (qH : ℝ≥0∞) * (sharing pk / 2 ^ 160) :=
   expectedValue_lazy_play_le qH A (flagPot pk qH) (flagPot_step qH) hz _
     fun _ _ _ => le_self_add
 

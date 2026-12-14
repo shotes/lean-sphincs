@@ -127,10 +127,10 @@ theorem codeCount_eq_codeWords : Completeness.codeCount targetSum = codeWords :=
   decide
 
 open Completeness TargetSum in
-/-- At least `codeWords * 2^112` hash outputs decode. -/
+/-- At least `codeWords * 2^96` hash outputs decode. -/
 theorem codeWords_mul_le_card_accepting :
-    codeWords * 2 ^ 112 ≤ (Finset.univ.filter fun u : HashOutput ↦ (decodeOutput u).isSome).card := by
-  have hbits : 256 - numChains * winternitzBits = 112 := by
+    codeWords * 2 ^ 96 ≤ (Finset.univ.filter fun u : HashOutput ↦ (decodeOutput u).isSome).card := by
+  have hbits : 256 - numChains * winternitzBits = 96 := by
     rw [numChains_eq, winternitzBits_eq]
   have hS : ((Finset.univ.filter fun x : Encoding ↦ TargetSum.sum x = targetSum) ×ˢ
       (Finset.univ : Finset (Fin (2 ^ (256 - numChains * winternitzBits))))).card =
@@ -159,7 +159,7 @@ theorem failMass_decodeOutput :
     Completeness.failMass (fun u ↦ TargetSum.decodeOutput u) ≤ encodeFail := by
   obtain ⟨accepted, haccepted⟩ :
       ∃ n, (Finset.univ.filter fun u : HashOutput ↦ (decodeOutput u).isSome).card = n := ⟨_, rfl⟩
-  have hnat : codeWords * 2 ^ 112 ≤ accepted := haccepted ▸ codeWords_mul_le_card_accepting
+  have hnat : codeWords * 2 ^ 96 ≤ accepted := haccepted ▸ codeWords_mul_le_card_accepting
   have hcard : (Fintype.card HashOutput : ℝ≥0∞) = (2 : ℝ≥0∞) ^ 256 := by
     rw [show Fintype.card HashOutput = 2 ^ 256 by simp [hashOutputBits], Nat.cast_pow, Nat.cast_ofNat]
   have hcompl : Pr{let u ← ($ᵗ HashOutput : ProbComp HashOutput)}[(decodeOutput u).isSome]
@@ -173,9 +173,9 @@ theorem failMass_decodeOutput :
     rw [failMass_eq_probEvent]
     exact prEvent_congr _ _ _ fun u ↦ by cases decodeOutput u <;> simp
   rw [hreject, probEvent_accept, hcard, haccepted] at hcompl
-  have hshare : (codeWords : ℝ≥0∞) / 2 ^ 144 ≤ (accepted : ℝ≥0∞) / (2 : ℝ≥0∞) ^ 256 := by
+  have hshare : (codeWords : ℝ≥0∞) / 2 ^ 160 ≤ (accepted : ℝ≥0∞) / (2 : ℝ≥0∞) ^ 256 := by
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by simp)) (Or.inl (by simp)),
-      show (2 : ℝ≥0∞) ^ 256 = 2 ^ 144 * 2 ^ 112 by rw [← pow_add],
+      show (2 : ℝ≥0∞) ^ 256 = 2 ^ 160 * 2 ^ 96 by rw [← pow_add],
       ← mul_assoc, ENNReal.div_mul_cancel (pow_ne_zero _ two_ne_zero)
         (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)]
     exact_mod_cast hnat

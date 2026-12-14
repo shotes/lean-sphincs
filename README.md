@@ -9,18 +9,22 @@ A stateless hash-based signature scheme for Ethereum, with a Lean 4 proof of its
 
 | Property         | Value                                                                  |
 | ---------------- | ---------------------------------------------------------------------- |
-| Construction     | FORS `k=16, a=10` · hypertree `h=18+5+5` · WOTS+C `v=36, w=16, T=340`  |
-| Security         | 143-bit SUF-CMA (single-user), classical random permutation model      |
-| Signing limits   | 340,000 (standard) / 32,610,000 (automated) signing requests per key   |
-| Signature        | 5,646 B                                                                |
-| Keys             | 36 B public key, 32 B secret seed                                      |
-| Message          | 36 B                                                                   |
-| EVM execution    | ≤ 82,952 gas, any input (warm call; +2,500 cold; 812 Keccak-256 calls) |
-| EVM calldata     | 390,040 gas floor (after Glamsterdam; absorbs execution)               |
+| Construction     | FORS `k=17, a=10` · hypertree `h=20+5+5` · WOTS+C `v=40, w=16, T=375`  |
+| Security         | 159-bit SUF-CMA (single-user), classical random permutation model      |
+| Signing limits   | 130,687 (standard) / 33,981,680 (automated) signing requests per key   |
+| Signature        | 6,772 B                                                                |
+| Keys             | 40 B public key, 32 B secret seed                                      |
+| Message          | 40 B                                                                   |
+| EVM execution    | ≤ 91,330 gas on Cancun (warm call, any input; 900 Keccak-256 calls)    |
+| EVM calldata     | 461,720 gas floor (after Glamsterdam; absorbs execution)               |
 
 A signing limit counts every signing request for the key of the forgery, including repeated requests and
 requests that return no signature ([formal/SECURITYMODEL.md](formal/SECURITYMODEL.md)). The reference signer and
 verifier do not enforce the limits.
+
+A cold call from another contract adds 2,500 gas on Cancun. On Glamsterdam,
+[EIP-8038](https://eips.ethereum.org/EIPS/eip-8038#parameters) raises that surcharge to 2,900 gas
+(3,000 cold versus 100 warm).
 
 ## Start here
 

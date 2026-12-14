@@ -24,7 +24,7 @@ The potential depends on the revealed encodings and on the random oracle at the 
 only (`encPot_congr`), and such an input is not a call of the message digest
 (`encPot_of_mem_lazyHash_digest`). A fresh answer of the random oracle is under the address of the
 encodings of one key of every user with the parameter of the input, so it raises the potential by at
-most `sharing pk / 2^144` on average (`average_encPot_cacheQuery_le`); so does a hash call
+most `sharing pk / 2^160` on average (`average_encPot_cacheQuery_le`); so does a hash call
 (`expectedValue_encPot_lazyHash_le`), given that a revealed encoding input belongs to a searched
 key.
 -/
@@ -376,14 +376,14 @@ theorem deposit_cacheQuery_le {x : D} (hx : EncInput pk u key x) (hbase : base x
     rw [Finset.card_empty] at hcard
     exact_mod_cast hcard
 
-theorem card_digest : Fintype.card Digest = 2 ^ 144 := by
+theorem card_digest : Fintype.card Digest = 2 ^ 160 := by
   rw [Fintype.card_bitVec, digestBits_eq]
 
 /-- The first `n` bytes of a uniform answer are valid, weighted by one of the valid hash values,
-with probability at most `2^-144`. -/
+with probability at most `2^-160`. -/
 theorem average_validShare_le :
     average (fun y : Rng =>
-      (if truncateHash y.1 ∈ validSet then (1 : ℝ≥0∞) else 0) / validSet.card) ≤ 1 / 2 ^ 144 := by
+      (if truncateHash y.1 ∈ validSet then (1 : ℝ≥0∞) else 0) / validSet.card) ≤ 1 / 2 ^ 160 := by
   classical
   have h1 : ∀ y : Rng,
       (if truncateHash y.1 ∈ validSet then (1 : ℝ≥0∞) else 0) / validSet.card =
@@ -401,14 +401,14 @@ theorem average_validShare_le :
   norm_num
 
 open Classical in
-/-- **A new answer of the random oracle lets the potential of a key grow by at most `2^-144`** on
+/-- **A new answer of the random oracle lets the potential of a key grow by at most `2^-160`** on
 average, and only if it answers an input of an encoding of the key. If the first valid encoding of
 the key is revealed, the first `n` bytes of the answer are this encoding with probability
-`2^-144`; otherwise the deposit of the key grows by one of the valid hash values, if the first `n`
+`2^-160`; otherwise the deposit of the key grows by one of the valid hash values, if the first `n`
 bytes of the answer are one of them. -/
 theorem average_keyPot_cacheQuery_le {x : D} (hbase : base x = none) (u : Fin N) (key : KeyAt) :
     average (fun y : Rng => keyPot pk known (base.cacheQuery x y) u key) ≤
-      keyPot pk known base u key + if EncInput pk u key x then 1 / 2 ^ 144 else 0 := by
+      keyPot pk known base u key + if EncInput pk u key x then 1 / 2 ^ 160 else 0 := by
   by_cases hx : EncInput pk u key x
   · rw [ite_eq_left hx]
     by_cases hfv : ∃ c d, FirstValid known u key c d
@@ -449,21 +449,21 @@ theorem average_keyPot_cacheQuery_le {x : D} (hbase : base x = none) (u : Fin N)
     exact keyPot_congr (fun _ => rfl) fun payload hlen =>
       QueryCache.cacheQuery_of_ne _ _ fun h => hx ⟨payload, hlen, h.symm⟩
 
-/-- **A new answer of the random oracle lets the potential grow by at most `sharing pk / 2^144`** on
+/-- **A new answer of the random oracle lets the potential grow by at most `sharing pk / 2^160`** on
 average: the answer is to an input of an encoding of one key of every user with the parameter of
 the input, at most. -/
 theorem average_encPot_cacheQuery_le {x : D} (hbase : base x = none) :
     average (fun y : Rng => encPot pk known (base.cacheQuery x y)) ≤
-      encPot pk known base + sharing pk / 2 ^ 144 := by
+      encPot pk known base + sharing pk / 2 ^ 160 := by
   classical
   have hstep : ∀ uk : Fin N × KeyAt,
       average (fun y : Rng => keyPot pk known (base.cacheQuery x y) uk.1 uk.2) ≤
         keyPot pk known base uk.1 uk.2 +
-          if EncInput pk uk.1 uk.2 x then (1 : ℝ≥0∞) / 2 ^ 144 else 0 :=
+          if EncInput pk uk.1 uk.2 x then (1 : ℝ≥0∞) / 2 ^ 160 else 0 :=
     fun uk => average_keyPot_cacheQuery_le hbase uk.1 uk.2
   have hcount : ∑ uk : Fin N × KeyAt,
-      (if EncInput pk uk.1 uk.2 x then (1 : ℝ≥0∞) / 2 ^ 144 else 0) ≤
-        (sharing pk : ℝ≥0∞) * (1 / 2 ^ 144) := by
+      (if EncInput pk uk.1 uk.2 x then (1 : ℝ≥0∞) / 2 ^ 160 else 0) ≤
+        (sharing pk : ℝ≥0∞) * (1 / 2 ^ 160) := by
     refine sum_le_sharing pk _ _ (fun uk => by split_ifs <;> simp) fun uk uk' huk huk' => ?_
     obtain ⟨payload, -, rfl⟩ : EncInput pk uk.1 uk.2 x :=
       by_contra fun hc => huk (ite_eq_right hc)
@@ -518,10 +518,10 @@ theorem encPot_of_mem_readAll {cs : List (Coord N)} {g : Table N}
   · exact (h6 _ hmem).1
 
 /-- A uniform value of the first `n` bytes of an encoding is a given hash value with probability
-`2^-144`. -/
+`2^-160`. -/
 theorem average_encC_eq (u : Fin N) (key : KeyAt) (c : Counter) (d : Digest) :
     average (fun v : Val (encC u key c) => if asDigest v = d then (1 : ℝ≥0∞) else 0) =
-      1 / 2 ^ 144 := by
+      1 / 2 ^ 160 := by
   have h : ∀ v : Digest, asDigest v = v := asDigest_self
   exact (average_eq_digest d) ▸ (congrArg average (funext fun v : Digest =>
     if_congr ⟨fun e => (h v).symm.trans e, fun e => (h v).trans e⟩ rfl rfl))
@@ -543,13 +543,13 @@ theorem encC_not_mem_rest (b : Node N) (u : Fin N) (key : KeyAt) (c : Counter) :
   subst hlo
   simp at ht
 
-/-- **A hash call lets the potential grow by at most `sharing pk / 2^144`** in expectation, when
+/-- **A hash call lets the potential grow by at most `sharing pk / 2^160`** in expectation, when
 the random oracle was asked for logged inputs only, and every encoding whose input is made of
 revealed values belongs to a searched key. A fresh answer is `average_encPot_cacheQuery_le`. An
 answer from the table reveals a label; if it reveals a new encoding of a key, the input of the
 encoding is made of revealed values, so the search of the key is over and its first valid encoding
 is revealed: the new encoding is uniform and has the first `n` bytes of the first valid one with
-probability `2^-144`. -/
+probability `2^-160`. -/
 theorem expectedValue_encPot_lazyHash_le
     {z : State D Rng × HState (Coord N) (Val (N := N)) D Rng} (hz : Fresh z)
     (hsearch : ∀ (T₀ : Table N) (u : Fin N) (key : KeyAt) (c : Counter),
@@ -558,7 +558,7 @@ theorem expectedValue_encPot_lazyHash_le
     (x : D) :
     expectedValue ((lazyHash (builder N).graph x).run z)
         (fun w => encPot pk w.2.2.known w.2.2.base) ≤
-      encPot pk z.2.known z.2.base + sharing pk / 2 ^ 144 := by
+      encPot pk z.2.known z.2.base + sharing pk / 2 ^ 160 := by
   obtain ⟨s, hs⟩ := z
   rcases hlog : s.log x with _ | y
   · rcases hfind : findL hs.known ((builder N).graph.claims x) with _ | b

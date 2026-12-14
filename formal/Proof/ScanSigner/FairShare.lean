@@ -42,14 +42,14 @@ theorem NoMsg.query {input : HashInput} (h : ¬IsMsgInput input) :
   rw [isQueryBoundP_query_iff]
   exact fun hm => absurd hm h
 
-/-- A tweakable input whose payload is not `2 n + 56` bytes is no digest input (`3 n + 78` bytes). -/
+/-- A tweakable input whose payload is not `2 n + 38` bytes is no digest input (`3 n + 60` bytes). -/
 theorem not_msg_tweakable (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
-    (hlen : payload.length ≠ 2 * hashBytes + 56) : ¬IsMsgInput (tweakableHashInput parameter domain payload) := by
+    (hlen : payload.length ≠ 2 * hashBytes + 38) : ¬IsMsgInput (tweakableHashInput parameter domain payload) := by
   rintro ⟨parameter', root, message, randomness, heq⟩
   exact messageDigestInput_ne_tweakable _ _ _ _ _ _ _ hlen heq.symm
 
 theorem NoMsg.tweakableHash (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
-    (hlen : payload.length ≠ 2 * hashBytes + 56) :
+    (hlen : payload.length ≠ 2 * hashBytes + 38) :
     NoMsg (Concrete.tweakableHash parameter domain payload : OracleComp HashSpec Digest) := by
   unfold Concrete.tweakableHash
   exact NoMsg.bind (NoMsg.query (not_msg_tweakable parameter domain payload hlen)) fun _ => NoMsg.pure' _

@@ -80,37 +80,46 @@ theorem sum_binW_eq_one (p : ℝ≥0∞) (hp : p ≤ 1) (q : ℕ) :
   simp only [one_pow, mul_one] at h
   rw [h, add_tsub_cancel_of_le hp, one_pow]
 
-/-- Exponential Binomial tail bound (`r = 2`): `Pr[Bin(q, p) > k_max] ≤ exp(q * p) / 2^(k_max + 1)`. -/
-theorem binTail_le (p : ℝ≥0∞) (hp : p ≤ 1) (q k_max : ℕ) :
+/-- Tilt by `r ≥ 1`: the expected number of extra landings is small, and choosing `r = 32 * 2^(H - b)`
+keeps `(r - 1) * x * landing * wbar` bounded while making `r^(k_max + 1)` beat `2^160` at small `k_max`. -/
+theorem binTail_le_of_tilt (r : ℕ) (hr : 1 ≤ r) (p : ℝ≥0∞) (hp : p ≤ 1) (q k_max : ℕ) :
     ∑ k ∈ (Finset.range (q + 1)).filter (k_max < ·), binW p q k ≤
-      ENNReal.ofReal (Real.exp ((q : ℝ) * p.toReal) / 2 ^ (k_max + 1)) := by
-  have h1 : (2 : ℝ≥0∞) ^ (k_max + 1) * ∑ k ∈ (Finset.range (q + 1)).filter (k_max < ·), binW p q k ≤
-      (p * 2 + (1 - p)) ^ q := by
-    rw [Finset.mul_sum, ← sum_binW_mul_pow p 2 hp q]
+      ENNReal.ofReal (Real.exp (((r - 1 : ℕ) : ℝ) * ((q : ℝ) * p.toReal)) / (r : ℝ) ^ (k_max + 1)) := by
+  have hr_pos : (0 : ℝ) < (r : ℝ) := by exact_mod_cast (by omega : 0 < r)
+  have hr1 : (1 : ℝ≥0∞) ≤ (r : ℝ≥0∞) := by exact_mod_cast hr
+  have h1 : (r : ℝ≥0∞) ^ (k_max + 1) * ∑ k ∈ (Finset.range (q + 1)).filter (k_max < ·), binW p q k ≤
+      (p * (r : ℝ≥0∞) + (1 - p)) ^ q := by
+    rw [Finset.mul_sum, ← sum_binW_mul_pow p (r : ℝ≥0∞) hp q]
     refine le_trans (Finset.sum_le_sum fun k hk => ?_) (Finset.sum_le_sum_of_subset (Finset.filter_subset _ _))
     have hlt : k_max + 1 ≤ k := (Finset.mem_filter.1 hk).2
     rw [mul_comm]
-    exact mul_le_mul_right (pow_le_pow_right₀ (by norm_num) hlt) _
-  have h2 : p * 2 + (1 - p) = 1 + p := by
-    calc p * 2 + (1 - p) = p + (p + (1 - p)) := by ring
-      _ = p + 1 := by rw [add_tsub_cancel_of_le hp]
-      _ = 1 + p := add_comm _ _
-  have h3 : (1 + p) ^ q ≤ ENNReal.ofReal (Real.exp ((q : ℝ) * p.toReal)) := by
+    exact mul_le_mul_right (pow_le_pow_right₀ hr1 hlt) _
+  have h2 : p * (r : ℝ≥0∞) + (1 - p) = 1 + ((r - 1 : ℕ) : ℝ≥0∞) * p := by
+    have hr_split : (r : ℝ≥0∞) = 1 + ((r - 1 : ℕ) : ℝ≥0∞) := by
+      exact_mod_cast (by omega : r = 1 + (r - 1))
+    calc p * (r : ℝ≥0∞) + (1 - p) = (p + (1 - p)) + ((r - 1 : ℕ) : ℝ≥0∞) * p := by rw [hr_split]; ring
+      _ = 1 + ((r - 1 : ℕ) : ℝ≥0∞) * p := by rw [add_tsub_cancel_of_le hp]
+  have h3 : (1 + ((r - 1 : ℕ) : ℝ≥0∞) * p) ^ q ≤ ENNReal.ofReal (Real.exp (((r - 1 : ℕ) : ℝ) * ((q : ℝ) * p.toReal))) := by
     have hp_nt : p ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hp
     have hpt : p = ENNReal.ofReal p.toReal := (ENNReal.ofReal_toReal hp_nt).symm
-    conv_lhs => rw [hpt]
-    rw [← ENNReal.ofReal_one,
-      ← ENNReal.ofReal_add zero_le_one ENNReal.toReal_nonneg,
+    conv_lhs =>
+      rw [hpt, ← ENNReal.ofReal_natCast (r - 1), ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_add zero_le_one (by positivity),
       ← ENNReal.ofReal_pow (by positivity)]
     refine ENNReal.ofReal_le_ofReal ?_
-    calc (1 + p.toReal) ^ q ≤ (Real.exp p.toReal) ^ q :=
-          pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp p.toReal]) q
-      _ = Real.exp ((q : ℝ) * p.toReal) := by rw [← Real.exp_nat_mul]
-  have h2pos : (2 : ℝ≥0∞) ^ (k_max + 1) ≠ 0 := by positivity
-  have h2nt : (2 : ℝ≥0∞) ^ (k_max + 1) ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
-  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
+    calc (1 + ((r - 1 : ℕ) : ℝ) * p.toReal) ^ q ≤ (Real.exp (((r - 1 : ℕ) : ℝ) * p.toReal)) ^ q :=
+          pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp (((r - 1 : ℕ) : ℝ) * p.toReal)]) q
+      _ = Real.exp (((r - 1 : ℕ) : ℝ) * ((q : ℝ) * p.toReal)) := by rw [← Real.exp_nat_mul]; ring_nf
+  have h2pos : (r : ℝ≥0∞) ^ (k_max + 1) ≠ 0 := pow_ne_zero _ (by exact_mod_cast (by omega : r ≠ 0))
+  have h2nt : (r : ℝ≥0∞) ^ (k_max + 1) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top r)
+  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
   rw [ENNReal.le_div_iff_mul_le (Or.inl h2pos) (Or.inl h2nt), mul_comm]
   exact h1.trans (by rw [h2]; exact h3)
+
+theorem binTail_le (p : ℝ≥0∞) (hp : p ≤ 1) (q k_max : ℕ) :
+    ∑ k ∈ (Finset.range (q + 1)).filter (k_max < ·), binW p q k ≤
+      ENNReal.ofReal (Real.exp (31 * ((q : ℝ) * p.toReal)) / 32 ^ (k_max + 1)) := by
+  simpa using binTail_le_of_tilt 32 (by norm_num) p hp q k_max
 
 theorem slotValue_fresh_step (U : Finset α) (hU : U.Nonempty) (w : ℝ≥0∞) (_hw : w ≤ 1)
     (f : Multiset α → ℝ≥0∞) :
@@ -668,11 +677,11 @@ theorem avgMs_le_const {f : Multiset View → ℝ≥0∞} {C : ℝ≥0∞} (hC :
 noncomputable def avgK (f : Multiset View → ℝ≥0∞) (k : Fin (2 ^ subtreeHeight) → ℕ) : ℝ≥0∞ :=
   avgMs f (msOf k)
 
-theorem startVal_le_fresh_add_binTail (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_max : ℕ)
+theorem startVal_le_fresh_add_binTail_tilt (r : ℕ) (hr : 1 ≤ r) (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_max : ℕ)
     {f : Multiset View → ℝ≥0∞} {C : ℝ≥0∞} (hf : Monotone' f) (hC : ∀ d, f d ≤ C) :
     startVal wbar f x ≤
       fresh Finset.univ (avgMs f) (signatureLimit + k_max) 0 +
-        C * ENNReal.ofReal (Real.exp ((x : ℝ) * (landing * wbar).toReal) / 2 ^ (k_max + 1)) := by
+        C * ENNReal.ofReal (Real.exp (((r - 1 : ℕ) : ℝ) * ((x : ℝ) * (landing * wbar).toReal)) / (r : ℝ) ^ (k_max + 1)) := by
   have hdom : Dominated f (avgMs f) := fun L => le_of_eq (avgMs_coe f L).symm
   have h1 : startVal wbar f x ≤ hTermO Finset.univ wbar landing signatureLimit x (avgMs f) :=
     hTermO_le_of_dominated wbar landing signatureLimit x hdom
@@ -709,8 +718,15 @@ theorem startVal_le_fresh_add_binTail (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k
             (fresh_le_const Finset.univ Finset.univ_nonempty (avgMs_le_const hC) _ 0) _
       _ = C * ∑ k ∈ (Finset.range (x + 1)).filter (k_max < ·), binW (landing * wbar) x k := by
           rw [← Finset.sum_mul, mul_comm]
-      _ ≤ C * ENNReal.ofReal (Real.exp ((x : ℝ) * (landing * wbar).toReal) / 2 ^ (k_max + 1)) :=
-          mul_le_mul_right (binTail_le _ hp1 x k_max) _
+      _ ≤ C * ENNReal.ofReal (Real.exp (((r - 1 : ℕ) : ℝ) * ((x : ℝ) * (landing * wbar).toReal)) / (r : ℝ) ^ (k_max + 1)) :=
+          mul_le_mul_right (binTail_le_of_tilt r hr _ hp1 x k_max) _
+
+theorem startVal_le_fresh_add_binTail (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_max : ℕ)
+    {f : Multiset View → ℝ≥0∞} {C : ℝ≥0∞} (hf : Monotone' f) (hC : ∀ d, f d ≤ C) :
+    startVal wbar f x ≤
+      fresh Finset.univ (avgMs f) (signatureLimit + k_max) 0 +
+        C * ENNReal.ofReal (Real.exp (31 * ((x : ℝ) * (landing * wbar).toReal)) / 32 ^ (k_max + 1)) := by
+  simpa using startVal_le_fresh_add_binTail_tilt 32 (by norm_num) wbar hw x k_max hf hC
 
 theorem fresh_le_poisIID_mul (μ : ℝ≥0) (hμ : 0 < μ) (S : ℕ)
     {f : Multiset View → ℝ≥0∞} (hf : Monotone' f)
@@ -775,6 +791,33 @@ theorem fresh_le_poisIID_add (μ : ℝ≥0) (hμ : 0 < μ) (S : ℕ)
       _ = (1 - tail) * fresh Finset.univ (avgMs f) S 0 + fresh Finset.univ (avgMs f) S 0 * tail := by ring
       _ ≤ poisIID μ (avgK f) 0 + C * tail := add_le_add hmul' (mul_le_mul_left hF_le _)
 
+/-- Multiplicative Monotone Poissonization for `startVal` with configurable tilt `r ≥ 1`. -/
+theorem startVal_le_poisIID_mono_mul_tilt (r : ℕ) (hr : 1 ≤ r) (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_max : ℕ)
+    (μ : ℝ≥0) (hμ : 0 < μ)
+    {f : Multiset View → ℝ≥0∞} {C : ℝ≥0∞} (hf : Monotone' f) (hC : ∀ d, f d ≤ C)
+    {tail : ℝ≥0∞}
+    (htail : ∑ s ∈ Finset.range (signatureLimit + k_max),
+      poisW ((Fintype.card (Fin (2 ^ subtreeHeight)) : ℝ≥0) * μ) s ≤ tail)
+    (ht1 : tail < 1) :
+    startVal wbar f x ≤
+      poisIID μ (avgK f) 0 / (1 - tail) +
+        C * ENNReal.ofReal (Real.exp (((r - 1 : ℕ) : ℝ) * ((x : ℝ) * (landing * wbar).toReal)) / (r : ℝ) ^ (k_max + 1)) :=
+  (startVal_le_fresh_add_binTail_tilt r hr wbar hw x k_max hf hC).trans
+    (add_le_add (fresh_le_poisIID_mul μ hμ (signatureLimit + k_max) hf htail ht1) le_rfl)
+
+/-- Additive Monotone Poissonization for `startVal` with configurable tilt `r ≥ 1`. -/
+theorem startVal_le_poisIID_mono_add_tilt (r : ℕ) (hr : 1 ≤ r) (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_max : ℕ)
+    (μ : ℝ≥0) (hμ : 0 < μ)
+    {f : Multiset View → ℝ≥0∞} {C : ℝ≥0∞} (hf : Monotone' f) (hC : ∀ d, f d ≤ C)
+    {tail : ℝ≥0∞}
+    (htail : ∑ s ∈ Finset.range (signatureLimit + k_max),
+      poisW ((Fintype.card (Fin (2 ^ subtreeHeight)) : ℝ≥0) * μ) s ≤ tail) :
+    startVal wbar f x ≤
+      poisIID μ (avgK f) 0 + C * tail +
+        C * ENNReal.ofReal (Real.exp (((r - 1 : ℕ) : ℝ) * ((x : ℝ) * (landing * wbar).toReal)) / (r : ℝ) ^ (k_max + 1)) :=
+  (startVal_le_fresh_add_binTail_tilt r hr wbar hw x k_max hf hC).trans
+    (add_le_add (fresh_le_poisIID_add μ hμ (signatureLimit + k_max) hf hC htail) le_rfl)
+
 /-- Multiplicative Monotone Poissonization for `startVal` (used for `exc`). -/
 theorem startVal_le_poisIID_mono_mul (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_max : ℕ)
     (μ : ℝ≥0) (hμ : 0 < μ)
@@ -785,7 +828,7 @@ theorem startVal_le_poisIID_mono_mul (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_
     (ht1 : tail < 1) :
     startVal wbar f x ≤
       poisIID μ (avgK f) 0 / (1 - tail) +
-        C * ENNReal.ofReal (Real.exp ((x : ℝ) * (landing * wbar).toReal) / 2 ^ (k_max + 1)) :=
+        C * ENNReal.ofReal (Real.exp (31 * ((x : ℝ) * (landing * wbar).toReal)) / 32 ^ (k_max + 1)) :=
   (startVal_le_fresh_add_binTail wbar hw x k_max hf hC).trans
     (add_le_add (fresh_le_poisIID_mul μ hμ (signatureLimit + k_max) hf htail ht1) le_rfl)
 
@@ -798,7 +841,7 @@ theorem startVal_le_poisIID_mono_add (wbar : ℝ≥0∞) (hw : wbar ≤ 1) (x k_
       poisW ((Fintype.card (Fin (2 ^ subtreeHeight)) : ℝ≥0) * μ) s ≤ tail) :
     startVal wbar f x ≤
       poisIID μ (avgK f) 0 + C * tail +
-        C * ENNReal.ofReal (Real.exp ((x : ℝ) * (landing * wbar).toReal) / 2 ^ (k_max + 1)) :=
+        C * ENNReal.ofReal (Real.exp (31 * ((x : ℝ) * (landing * wbar).toReal)) / 32 ^ (k_max + 1)) :=
   (startVal_le_fresh_add_binTail wbar hw x k_max hf hC).trans
     (add_le_add (fresh_le_poisIID_add μ hμ (signatureLimit + k_max) hf hC htail) le_rfl)
 

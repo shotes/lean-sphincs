@@ -7,7 +7,7 @@ public import Proof.Correctness.Spec
 /-!
 # leanSPHINCS: correctness
 
-An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed and a 36-byte message. The signer of
+An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed and a 40-byte message. The signer of
 `Scheme/Spec.lean`, under the keys of that seed, returns a signature of that message that the
 verifier accepts, except with probability `q² / 2^436` over the random permutation, `q ≥ 1` the
 adversary's calls. A signature that the signer returns always verifies; the signer returns none when

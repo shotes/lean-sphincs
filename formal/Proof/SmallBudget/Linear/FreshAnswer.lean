@@ -5,7 +5,7 @@ public import Proof.SmallBudget.Linear.Potential
 @[expose] public section
 
 /-! Helpers for a fresh answer against the linear potential: the contact weight of a new query
-(`cwNew`) and its mean, and the counts of the marked digests (`D = digestBits`, 144). -/
+(`cwNew`) and its mean, and the counts of the marked digests (`D = digestBits`, 160). -/
 
 open OracleComp OracleSpec ENNReal
 
