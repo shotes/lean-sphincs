@@ -508,6 +508,25 @@ def keyGeneration (oracle : Oracle) : Property IO := propertyM do
     toString (sk.kept.flatten.flatten.length + sk.surrogates.flatten.length) ===
       (← oracle.ask ["statebytes", toString b])
 
+/-- `sphincs.keygen` reads the height `b` that it is given, and not the names of the two profiles.
+
+`sphincs.keygen` refuses a `b` that is no profile, so the keys of the other properties are made with the name of the
+standard profile set to their `b` for the call.  A body of `keygen` that reads `STANDARD` where it should read `b`
+makes the right key at every height so made, and at the standard profile; it shows at the automated profile alone,
+whose key takes hours and is made nowhere.  Here each key is made twice, with the name of either profile set to `b`,
+and both are the key of the specification. -/
+def keygenReadsHeight (oracle : Oracle) : Property IO := propertyM do
+  let S ← forAllWith hex genKeySeed
+  let b ← forAll genHeight
+  pure do
+    cover 5 "one leaf is kept" (b = 0)
+    cover 10 "16 leaves or more are kept" (b ≥ 4)
+    let (pk, sk) := run (keygen S b)
+    let spec := s!"{hex pk}\t{hex sk.prf}\t{levelsText sk.kept}\t{hexList sk.surrogates}"
+    for profile in ["STANDARD", "AUTOMATED"] do
+      sameText s!"the key made with {profile} set to {b}" spec
+        (← oracle.ask ["keygenas", hex S, toString b, profile])
+
 /-- The two profiles: the height and the limit of each in the specification, in `sphincs.py` and in
 `scripts/scheme.py`. -/
 def profiles (oracle : Oracle) : Property IO := propertyM do
@@ -1001,6 +1020,8 @@ def main (args : List String) : IO UInt32 := do
     ("the position of an index at a layer", (positioned oracle).withTests cases),
     ("key generation at any pruning height, and its cost",
       (((keyGeneration oracle).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 8),
+    ("sphincs.keygen reads b, not the names of the two profiles",
+      (((keygenReadsHeight oracle).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinkTries 20),
     ("the parameters of the specification are those of sphincs.py", (parameters oracle).withTests 1),
     ("the two profiles of the specification, of sphincs.py and of scripts/scheme.py",
       (profiles oracle).withTests 1),

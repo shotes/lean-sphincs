@@ -25,6 +25,7 @@
 #     digest <R> <P> <root> <m>                     `<index> <indices>`
 #     position <index> <layer>                      `<tree> <leaf>`
 #     keygen <S> <b>                                `<pk> <prf> <kept> <surrogates>`
+#     keygenas <S> <b> <STANDARD|AUTOMATED>         The same, `keygen` run with that name of a profile set to `b`.
 #     derive <S> <b>                                `<P> <prf>` of `sphincs.keygen` as it stands, or `refused`.
 #     parameters                                    `<name>=<value>` for each constant of sphincs.py that the
 #                                                   specification defines too; bytes in hexadecimal, a list by `,`.
@@ -258,6 +259,17 @@ def key(S, b):
     return signer.key(f"{S.hex()}:{b}:-")
 
 
+def key_as(S, b, profile):
+    """`sphincs.keygen` at any `b`, its check passed as `signer.keygen` passes it, by giving the name of one profile,
+    STANDARD or AUTOMATED, the value `b` for the call.  The body of `keygen` reads that name too: a body that reads a
+    profile where it should read `b` gives the key of `b` under one of the two names and another key under the other."""
+    saved = getattr(sphincs, profile)
+    setattr(sphincs, profile, b)
+    try:
+        return sphincs.keygen(S, b)
+    finally:
+        setattr(sphincs, profile, saved)
+
 
 def lean_vectors():
     """The standard key and signature of formal/Tests/Spec.lean, and the parts of them that it names, against
@@ -342,6 +354,9 @@ def answer(words):
             return f"{tree}\t{leaf}"
         case ["keygen", S, b]:
             pk, (_, _, prf, _, _, kept, surrogates) = key(unhex(S), int(b))
+            return "\t".join([tohex(pk), tohex(prf), ";".join(strings(level) for level in kept), strings(surrogates)])
+        case ["keygenas", S, b, profile]:
+            pk, (_, _, prf, _, _, kept, surrogates) = key_as(unhex(S), int(b), profile)
             return "\t".join([tohex(pk), tohex(prf), ";".join(strings(level) for level in kept), strings(surrogates)])
         case ["randomizer", P, root, b, m, attempts, R]:
             found = bounded(int(attempts), sphincs.randomizer, unhex(P), unhex(root), int(b), unhex(m), int(R))
