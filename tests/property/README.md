@@ -13,6 +13,9 @@ A driver generates inputs, runs the Lean specification over Keccak-f[1600], and 
 | `gate-property` | the record `formal/BUILT`                               | a change of one file of `formal/`                   | 7 s        |
 
 `slow-property` runs the key generation and the signer of `Scheme/Spec.lean` at the standard profile, `b = 10`, against the same two: one case, 1 min 40 s.
+It also compares a complete automated-profile signature from `Spec.sign`
+with `sphincs.sign` on a synthetic key whose top nodes are numbered. That
+case does not build the automated key's 2^18 one-time keys.
 
 ## Start here
 
@@ -39,7 +42,7 @@ lake exe spec-property
 lake exe evm-property
 lake exe gate-property
 lake exe evm-property 300                                    # another number of cases
-lake exe slow-property                                       # one key of the standard profile, one signature
+lake exe slow-property  # both profile signatures
 ```
 
 | Variable                       | Effect                                                    |
@@ -64,9 +67,20 @@ A report gives the share of each kind of case. The minimums of those shares are 
 
 Findings 4 and 5 are properties in a group that must fail: the driver fails when one passes. Finding 3 is a seeded fault that the checks of the repository pass.
 So was finding 2, until #72: each of its three verifiers now fails ten of the 36 tests.
-Of 44 faults seeded in the signer, the specification and the verifier, the drivers catch each at 100 cases; [findings/](findings/) lists them.
+Finding 6 is a complete automated-profile signature comparison. It is
+covered by `slow-property` and described in [findings/spec.md](findings/spec.md).
+The earlier 44 seeded faults are caught at 100 cases. One more fault in
+automated-profile signing passed all five drivers before the new slow
+property was added. It also passed `scripts/check.py`, 36 Foundry tests,
+and seven Python unit tests. The new property failed on it after one
+case and passed after the fault was removed. The spec finding records
+the fault and the exact outputs.
 No disagreement was found between the three on what a signature is.
 
 ## Not covered
 
-Key generation and signing at `b = 18` in Lean, for their time; at `b = 10` they run in `slow-property`, one case in two minutes. The searches of the signer past a few thousand attempts. `evm/gen.py` at other parameters. The proofs.
+Full key generation and end-to-end signing with a genuine automated key
+at `b = 18` remain untested because key generation takes hours. The new
+slow property compares `Spec.sign` and `sphincs.sign` at `b = 18` using
+a synthetic key. The searches of the signer past a few thousand attempts,
+`evm/gen.py` at other parameters, and the proofs remain outside this suite.

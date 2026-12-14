@@ -16,13 +16,15 @@ The tests of `formal/` run the specification's verifier on signatures that the P
 | --- | --- | --- | --- |
 | `hash-property` | 11: Keccak-256, SHAKE256, Keccak-f[1600], the tables, the padding, the calls of the permutation | 300 | pass |
 | `spec-property` | 32: every function of the specification against the function of `sphincs.py`, and the cost model | 200 | pass |
-| `slow-property` | 1: a key of the standard profile and a signature of it | 1 | pass |
+| `slow-property` | 2: both signatures | 1 each | pass |
 
 - Every function of the specification gave the bytes of the Python on every case, at lengths and numbers past the scheme's own.
 - Four whole signatures of the specification's `sign`, at pruning heights 2 to 5, are the bytes of `sphincs.sign`.
 - The calls of the permutation are those of `scripts/scheme.py`: key generation at heights 0 to 7, verification at 829 in 812 hashes, and a signature at `RND + tries * DIGEST + FORS_SIGN + LOWER_TREES + Σ ((c + 1) * ENCODING + WOTS_DERIVE + TARGET_SUM * STEP)` for the randomizers it tried and the three counters it took.
 - The standard key and signature of `formal/Tests/Spec.lean`, and the parts of them it names, are what `sphincs.py` makes today.
 - A key of the specification at `b = 10`, its 2,047 kept nodes and 8 surrogates, and a signature of that key are the bytes of `sphincs.py`, at the calls of `scripts/scheme.py` (`slow-property`).
+- A full signature at the automated profile agrees part by part with
+  `Spec.sign` on a synthetic key whose top nodes are numbered.
 
 No disagreement was found between the specification and the Python on the bytes of a key or of a signature.
 They differ on one input since pull request #80: a seed that is not 32 bytes makes a key in the specification, and `sphincs.keygen` refuses it.
@@ -107,6 +109,56 @@ Reported as issue #89 on 2026-12-11; pull request #94 adds a vector that takes `
 - Low in severity: such a signer still makes signatures that verify. It is a hole of the kind of issues #55 and #56.
 - A test: a message whose `R0` lands in the kept leaves of the standard key, found in some 256 tries of the digest, as one more vector of `evm/gen.py` and one more `#guard` of `formal/Tests/Spec.lean`. Pull request #94 is the vector: with it `scripts/check.py` stops on the change above.
 - Three more changes of one line pass the same checks, each at the automated profile: P9, P11 and P12 of the seeded faults below.
+
+### 2. A complete automated signature was not compared
+
+This is a seeded coverage fault, not a defect in the repository's signer.
+In `evm/sphincs.py`, immediately after `fors_sign` in `sign`, I inserted:
+
+```python
+if b == AUTOMATED:
+    M = bytes(N)
+```
+
+This replaces the FORS key that layer 0 should sign only for the automated
+profile. It leaves the randomizer, signature length, and numbered top path
+unchanged. Those are the parts the existing automated-profile properties
+read. The whole-signature properties used smaller keys or the standard
+profile.
+
+With this fault in place, all five drivers exited 0 at their default
+counts. `hash-property` printed 11 passes; `gate-property` printed one
+pass and its four expected finding failures; `spec-property` printed 31
+passes; `evm-property` printed 14 passes; and the old `slow-property`
+printed one standard-profile pass. In particular, the existing spec
+driver printed that both the automated randomizer and top path passed
+50 or 100 tests. These results establish the gap for this fault, not
+general absence of automated-profile checks.
+
+The fault also passed the repository's checks when run with the README's
+Python environment. `tests/property/.venv/bin/python scripts/check.py`
+printed `ok: the generated files are current, evm/gas.json measures this
+verifier, formal/ is the tree built last`. The escalated `forge test`
+run printed `36 tests passed, 0 failed`, and the Python unit suite printed
+`Ran 7 tests` and `OK`. The first sandboxed `forge test` attempt crashed
+during macOS proxy setup; the escalated retry completed. The fault changed
+no generated file or committed vector.
+
+The new `slow-property` case asks `sphincs.sign` for a full signature of
+a synthetic automated key and compares every signature part with
+`Spec.sign`. The key has numbered top siblings, so it avoids the hours
+needed to build a genuine automated key. With the fault, the property
+failed after one test and zero shrinks:
+
+```text
+the one-time signature of layer 0 differs from Spec.sign
+```
+
+After removing the fault, the same selected property exited 0 and printed
+`passed 1 test` and `100.0% the automated profile, at least 100%`. It uses
+`withCoverFrom 1`, so the minimum was asked on that run. Shrinking was
+disabled for this slow oracle. This comparison does not claim that a
+signature from the synthetic key verifies against a genuine public key.
 
 ## Seeded faults
 
