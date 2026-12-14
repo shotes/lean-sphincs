@@ -75,6 +75,10 @@ property was added. It also passed `scripts/check.py`, 36 Foundry tests,
 and seven Python unit tests. The new property failed on it after one
 case and passed after the fault was removed. The spec finding records
 the fault and the exact outputs.
+Three more were seeded since, each of one line: P13, P14 and L14 of [findings/spec.md](findings/spec.md).
+Two passed every driver, since each shows on one value in thousands: `wots_sign` that searches its counter from 1, and a search of a randomizer in the specification that takes the top leaf `2^b` too.
+`a one-time key whose least counter is 0, 1 or 2` and `the search of a randomizer at an edge of the kept leaves` fail on them within three cases, and pass without them.
+The checks of the repository catch both: three unit tests of `evm/test_sphincs.py` fail on the first, and `lake build` fails at `Proof/Spec/LiftSpec.lean` on the second.
 No disagreement was found between the three on what a signature is.
 
 ## Not covered

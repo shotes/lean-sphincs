@@ -15,7 +15,7 @@ The tests of `formal/` run the specification's verifier on signatures that the P
 | Driver | Properties | Cases | Result |
 | --- | --- | --- | --- |
 | `hash-property` | 11: Keccak-256, SHAKE256, Keccak-f[1600], the tables, the padding, the calls of the permutation | 300 | pass |
-| `spec-property` | 32: every function of the specification against the function of `sphincs.py`, and the cost model | 200 | pass |
+| `spec-property` | 34: every function of the specification against the function of `sphincs.py`, and the cost model | 200 | pass |
 | `slow-property` | 2: both signatures | 1 each | pass |
 
 - Every function of the specification gave the bytes of the Python on every case, at lengths and numbers past the scheme's own.
@@ -45,6 +45,7 @@ Each row of `spec-property` is one function of the specification, on generated a
 | the digits | `digits` | any lengths |
 | a one-time key | `wotsSecrets`, `wotsPk` | any address |
 | the search of a counter | `wotsCounter` | any start, any number of attempts; from 0, against the search of `sphincs.wots_sign` stopped at that number |
+| a one-time key whose least counter is 0, 1 or 2 | `wotsCounter`, `wotsSign` | a value whose least counter is 0, 1 or 2, found by the oracle; the search stopped at that counter and at the one after |
 | a one-time signature | `wotsSign`, `wotsPkFromSig` | a bit flipped, a signature cut short |
 | the one-time key from any bytes | `wotsPkFromSig` | a counter ground to 339, 340 or 341, fewer chain values |
 | a FORS signature | `forsSign`, `forsPkFromSig` | one tree or two |
@@ -55,6 +56,7 @@ Each row of `spec-property` is one function of the specification, on generated a
 | the first read of key generation | the first line of `keygen` | `b = 10` and `b = 18`; any other `b`, which `sphincs.keygen` refuses |
 | a seed of another length | the first line of `keygen` | 0 to 80 bytes: the specification reads it, `sphincs.keygen` refuses it |
 | the search of a randomizer | `randomizer` | any start, across the wrap at `2^144`, any number of attempts |
+| the search of a randomizer at an edge | `randomizer` | a start whose top leaf is `2^b - 1` or `2^b`, found by the oracle, for `b` from 0 to 18 |
 | the randomizer of a signature | the first lines of `sign` | a key that keeps `2^13` to `2^18` top leaves |
 | the search inside `sphincs.sign` | `randomizer` | a first randomizer 1 to 4 below `2^144` |
 | the top path of a signature | the last lines of `signLayer` | `b = 10` and `b = 18`, a key whose nodes are numbered |
@@ -199,6 +201,18 @@ Five more, each of one line, in what the driver did not run of `sphincs.py`:
 - P9, P11 and P12 show at `b = 18` alone, and the keys of the drivers keep `2^7` leaves at most: 18 modulo 16 is 2, and the 18th sibling is the last. The oracle makes those keys around the check of `keygen`, so the check never ran.
 - With P9 an automated key is derived as profile 2. With P11 there is no automated key. With P12 an automated signature is 5,628 bytes, and no verifier takes it. No vector is of that profile (finding 1), so the checks of the repository pass all three.
 
+Two more, each of one line, at a value that a draw meets once in thousands.
+They were seeded on `1d4be9d`, where `sphincs.py` is that of `e9adf0e`; "Upstream" is `scripts/check.py`, `forge test` and the unit tests of `evm/test_sphincs.py`.
+
+| | Fault | Upstream | The drivers |
+| --- | --- | --- | --- |
+| P13 | `wots_sign` searches its counter from 1 | passes `scripts/check.py`, nothing is stale; 36 tests pass; three unit tests fail | every driver passes; fails: a one-time key whose least counter is 0, 1 or 2 |
+| P14 | the search of a randomizer takes the top leaf `2^b` too | passes `scripts/check.py`, nothing is stale; two unit tests fail | fails: the verifier, and its cost; a whole signature; three properties of `evm-property`; the search of a randomizer at an edge of the kept leaves |
+
+- P13 signs as the specification unless the least counter is 0, which it is for one value in 1,719. `the search of a counter` starts at 0 in a third of its cases, so it meets such a value once in some 5,200, and no vector has one.
+- With P13 `spec-property` (32 properties), `evm-property` (14) and `slow-property` (1) passed at 100 cases. `a one-time key whose least counter is 0, 1 or 2` was written for it, and fails on its second case: the specification finds the counter 0 in one attempt, and `sphincs.wots_sign`, stopped at one attempt, finds none.
+- P14 shows when a search meets the leaf `2^b` before a kept one: one search in `2^b + 1`. The drivers make keys of 1 to 128 top leaves, so it shows often there: on a signature that the specification refuses, or as an `IndexError` of the signer, which reads a sibling past the kept nodes. `the search of a randomizer at an edge of the kept leaves` fails on its first case.
+
 ### In `formal/Scheme/Spec.lean`
 
 | | Fault | `spec-property` | `evm-property` |
@@ -228,6 +242,17 @@ Four more, each of one line:
 
 - The driver as it was could see none of them: key generation ran at heights 0 to 7, where `b` modulo 8 is `b`; nothing gave `sign` a message of another length, or `verify` an empty one; nothing read `Profile.b`.
 - They were not run against `evm-property`, nor against the build of `formal/`.
+
+One more, of one line, seeded on `1d4be9d`:
+
+| | Fault | The drivers | `lake build` |
+| --- | --- | --- | --- |
+| L14 | the search of a randomizer takes the top leaf `2^b` too | every driver passes; fails: the search of a randomizer at an edge of the kept leaves | fails: `Proof/Spec/LiftSpec.lean`, at `lifts_randomizer` |
+
+- With L14 `spec-property` (32 properties), `evm-property` (14) and `slow-property` (1) passed at 100 cases.
+- Of the signatures that the specification makes, a whole signature at heights 2 to 5 meets the leaf `2^b` before a kept one in about one case in ten, and a run of 100 cases makes two; the one of `slow-property`, at `b = 10`, once in 1,025. `the search of a randomizer` draws its start at random, and lands on the leaf `2^b` once in `2^18` tries.
+- `the search of a randomizer at an edge of the kept leaves` was written for it, and failed within three cases on each of two runs. On one the specification took the leaf `2^15` for a key that keeps `2^15`, and `sphincs.randomizer` went on to the next.
+- `lake build Proof.Spec.LiftSpec` fails on it ("Type mismatch"): `Proof/Spec/Twin.lean` repeats the text of the specification, and its search keeps `<`.
 
 ## What was not found upstream
 
