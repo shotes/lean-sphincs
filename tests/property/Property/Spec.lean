@@ -521,6 +521,32 @@ def profiles (oracle : Oracle) : Property IO := propertyM do
       limits === s!"{Profile.standard.limit} {Profile.automated.limit}"
     | answer => failWith s!"the oracle answered {answer}"
 
+/-- Every constant of the specification that `sphincs.py` defines too, held to it one by one.
+
+The other properties see a constant only where it changes an answer.  The two searches of `sphincs.py` stop at
+`sphincs.ATTEMPTS`, which the oracle sets for each call, and a search of `2^31` attempts fails to find a counter with
+a chance below `e^(-10^6)`: a signer whose searches stop there makes every signature of the specification that a run
+can make. -/
+def parameters (oracle : Oracle) : Property IO := propertyM do
+  pure do
+    let spec : List (String × String) := [
+      ("N", toString N), ("K", toString K), ("A", toString A), ("V", toString V), ("W", toString W),
+      ("T", toString T), ("MSG_LEN", toString MSG_LEN), ("SIG", toString SIG), ("ATTEMPTS", toString ATTEMPTS),
+      ("LAYERS", nats LAYERS), ("STANDARD", toString Profile.standard.b),
+      ("AUTOMATED", toString Profile.automated.b), ("TAG", hex TAG), ("CONTEXT", hex CONTEXT), ("FRAME", hex FRAME),
+      ("CHAIN", toString CHAIN), ("WOTS_PK", toString WOTS_PK), ("TREE", toString TREE),
+      ("FORS_TREE", toString FORS_TREE), ("FORS_ROOTS", toString FORS_ROOTS), ("WOTS_PRF", toString WOTS_PRF),
+      ("FORS_PRF", toString FORS_PRF), ("ENCODING", toString ENCODING), ("SURROGATE", toString SURROGATE),
+      ("KEYS", toString KEYS)]
+    let answer ← oracle.ask ["parameters"]
+    let python := (answer.splitOn "\t").filterMap fun pair => match pair.splitOn "=" with
+      | [name, value] => some (name, value)
+      | _ => none
+    (python.map (·.1)) === (spec.map (·.1))
+    for (name, value) in spec do
+      annotate s!"{name} of the specification is {value}"
+      python.lookup name === some value
+
 /-- The first read of key generation at the two profiles: the public parameter `P` and the secret `prf`.
 
 Key generation at `b = 10` takes the specification a minute, and hours at the automated profile, so it is run here to its
@@ -975,6 +1001,7 @@ def main (args : List String) : IO UInt32 := do
     ("the position of an index at a layer", (positioned oracle).withTests cases),
     ("key generation at any pruning height, and its cost",
       (((keyGeneration oracle).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 8),
+    ("the parameters of the specification are those of sphincs.py", (parameters oracle).withTests 1),
     ("the two profiles of the specification, of sphincs.py and of scripts/scheme.py",
       (profiles oracle).withTests 1),
     ("the first read of key generation at the two profiles",
