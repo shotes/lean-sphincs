@@ -604,7 +604,7 @@ def randomizerEdge (oracle : Oracle) : Property IO := propertyM do
   let m ← forAllWith hex genMessage
   let inside ← forAll Gen.bool
   let from_ ← forAll (genNatBits (8 * N))
-  let attempts ← forAll (Gen.frequency [(1, pure 1), (2, Gen.nat (.constant 2 40))])
+  let attempts ← forAll (Gen.frequency [(1, pure 1), (2, Gen.nat (.constant 2 300))])
   pure do
     let top := LAYERS.getD 2 0
     let answer ← oracle.ask ["edge", hex P, hex root, hex m, toString from_, if inside then "in" else "out"]
