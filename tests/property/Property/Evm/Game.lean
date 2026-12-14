@@ -96,7 +96,7 @@ def genSmallKey : Gen Key :=
     (1, do
       let seed ← Gen.integral (.constant 0 1)
       let b ← Gen.nat (.constant 0 1)
-      let offset ← Gen.element [0, 1, 2 ^ 17 - 1, 2 ^ (18 - b) - 1]
+      let offset ← Gen.element [0, 1, 2 ^ (topHeight - 1) - 1, 2 ^ (topHeight - b) - 1]
       pure ⟨seed, b, some offset⟩)]
 
 /-! ### The commands -/

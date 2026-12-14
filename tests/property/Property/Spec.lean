@@ -61,7 +61,10 @@ def sameText (name lean python : String) : TestT IO Unit :=
 /-- A hash value. -/
 def genHash : Gen (List UInt8) := genBytesN N
 
-/-- The public parameter: 18 bytes, or any, since the hashes take any. -/
+/-- The height of the top tree. -/
+def topHeight : Nat := LAYERS.getD 2 0
+
+/-- The public parameter: `N` bytes, or any, since the hashes take any. -/
 def genP : Gen (List UInt8) := Gen.frequency [(5, genBytesN N), (1, genBytes (.linear 0 40))]
 
 /-- A seed: 32 bytes of one value, any 32 bytes, or any bytes. -/
@@ -154,11 +157,15 @@ def address (oracle : Oracle) : Property IO := propertyM do
     bytes.length === 22
     hex bytes === (← oracle.ask ("adrs" :: reduced.map toString))
 
-/-- The length of what a tweakable hash is given: any, and the ends of a block for an 18-byte `P`. -/
+/-- The length of what a tweakable hash is given: any, and the ends of a block for a `P` of `N` bytes and an address
+of 22. -/
 def genPayload : Gen (List UInt8) :=
+  let first := 136 - N - 22
+  let second := 272 - N - 22
   genBytes =<< Gen.choice [
     pure (.linear 0 300),
-    Range.singleton <$> Gen.element [0, N, 2 * N, 95, 96, 97, 231, 232, 233, K * N, V * N]]
+    Range.singleton <$> Gen.element
+      [0, N, 2 * N, first - 1, first, first + 1, second - 1, second, second + 1, K * N, V * N]]
 
 def tweakableHash (oracle : Oracle) : Property IO := propertyM do
   let P ← forAllWith hex genP
@@ -309,8 +316,8 @@ def counterSearch (oracle : Oracle) : Property IO := propertyM do
 and one more, and none in that many; `sphincs.wots_sign`, stopped at the same numbers, gives the same; and the two
 one-time signatures are the same bytes, at the cost of the model.
 
-The least counter of a value is 0 once in some seventeen hundred values, so a search that starts at 1 signs as the
-specification on nearly every value: `the search of a counter` from 0 meets such a value once in some five thousand
+The least counter of a value is 0 once in some two thousand values, so a search that starts at 1 signs as the
+specification on nearly every value: `the search of a counter` from 0 meets such a value once in some six thousand
 cases.  The oracle counts the last four bytes of the value up until its least counter is the one drawn. -/
 def leastCounter (oracle : Oracle) (step derive encoding : Nat) : Property IO := propertyM do
   let p ← forAllWith Place.text genPlace
@@ -447,18 +454,18 @@ def digested (oracle : Oracle) : Property IO := propertyM do
   let m ← forAllWith hex (Gen.frequency [(4, genMessage), (1, genBytes (.linear 0 80))])
   pure do
     let (index, indices) := run (digest R P root m)
-    ensure (index < 2 ^ 28) "the index is past the hypertree"
+    ensure (index < 2 ^ LAYERS.sum) "the index is past the hypertree"
     indices.length === K
     ensure (indices.all (· < 2 ^ A)) "an index is past its FORS tree"
     s!"{index}\t{nats indices}" === (← oracle.ask ["digest", hex R, hex P, hex root, hex m])
 
 def positioned (oracle : Oracle) : Property IO := propertyM do
-  let index ← forAll (Gen.choice [genNatBits 28, genNatBits 40])
+  let index ← forAll (Gen.choice [genNatBits LAYERS.sum, genNatBits (LAYERS.sum + 12)])
   let layer ← forAll genLayer
   pure do
     let (tree, leaf) := position index layer
     s!"{tree}\t{leaf}" === (← oracle.ask ["position", toString index, toString layer])
-    if index < 2 ^ 28 && layer = 2 then tree === 0
+    if index < 2 ^ LAYERS.sum && layer = 2 then tree === 0
 
 /-! ### Key generation -/
 
@@ -479,7 +486,7 @@ def keyGeneration (oracle : Oracle) : Property IO := propertyM do
     sk.S === S
     sk.b === b
     sk.prf.length === 32
-    sk.surrogates.length === 18 - b
+    sk.surrogates.length === topHeight - b
     sk.kept.length === b + 1
     let python ← oracle.ask ["keygen", hex S, toString b]
     match python.splitOn "\t" with
@@ -516,7 +523,7 @@ def profiles (oracle : Oracle) : Property IO := propertyM do
 
 /-- The first read of key generation at the two profiles: the public parameter `P` and the secret `prf`.
 
-Key generation at `b = 10` takes the specification 40 seconds, and hours at `b = 18`, so it is run here to its
+Key generation at `b = 10` takes the specification a minute, and hours at the automated profile, so it is run here to its
 first call of the permutation, which is that read.  `sphincs.keygen` is run as it stands, to its first one-time
 key: it refuses a `b` that is no profile, and the keys of the other properties are made around that. -/
 def keyDerivation (oracle : Oracle) : Property IO := propertyM do
@@ -560,12 +567,13 @@ def keySeedLengths (oracle : Oracle) : Property IO := propertyM do
 
 /-! ### The signer -/
 
-/-- The search of a randomizer, from any start, across the wrap at `2^144`: `sphincs.randomizer`, stopped at the
+/-- The search of a randomizer, from any start, across the wrap at `2^(8 N)`: `sphincs.randomizer`, stopped at the
 same number of attempts. -/
 def randomizerSearch (oracle : Oracle) : Property IO := propertyM do
   let P ← forAllWith hex genHash
   let root ← forAllWith hex genHash
-  let b ← forAll (Gen.frequency [(1, pure 18), (1, Gen.nat (.constant 0 9)), (4, Gen.nat (.constant 10 17))])
+  let b ← forAll (Gen.frequency [
+    (1, pure topHeight), (1, Gen.nat (.constant 0 9)), (4, Gen.nat (.constant 10 (topHeight - 1)))])
   let m ← forAllWith hex genMessage
   let attempts ← forAll (Gen.frequency [(1, Gen.nat (.constant 0 3)), (4, Gen.nat (.linear 0 300))])
   let start ← forAll (Gen.frequency [
@@ -595,7 +603,7 @@ def randomizerSearch (oracle : Oracle) : Property IO := propertyM do
 /-- The search of a randomizer from a start whose top leaf is at an edge of the kept leaves: the last leaf that a key
 keeps, `2^b - 1`, which both searches take at once, or the first that it does not, `2^b`, which both pass.
 
-`the search of a randomizer` draws its start at random, and a top leaf lands on such an edge once in some fourteen
+`the search of a randomizer` draws its start at random, and a top leaf lands on such an edge once in some fifty
 thousand tries, so a search that takes the leaf `2^b` too signs as the specification nearly always.  The oracle finds
 a start whose top leaf is at an edge, and the specification says which edge it is. -/
 def randomizerEdge (oracle : Oracle) : Property IO := propertyM do
@@ -606,7 +614,7 @@ def randomizerEdge (oracle : Oracle) : Property IO := propertyM do
   let from_ ← forAll (genNatBits (8 * N))
   let attempts ← forAll (Gen.frequency [(1, pure 1), (2, Gen.nat (.constant 2 300))])
   pure do
-    let top := LAYERS.getD 2 0
+    let top := topHeight
     let answer ← oracle.ask ["edge", hex P, hex root, hex m, toString from_, if inside then "in" else "out"]
     let some start := answer.toNat? | failWith s!"the oracle answered {answer}"
     let leaf := (position (run (digest (be N start) P root m)).1 2).2
@@ -643,7 +651,8 @@ def signedRandomizer (oracle : Oracle) : Property IO := propertyM do
   let P ← forAllWith hex genHash
   let prf ← forAllWith hex (genBytesN 32)
   let root ← forAllWith hex genHash
-  let b ← forAll (Gen.frequency [(2, pure 18), (2, pure 17), (1, Gen.nat (.constant 13 16))])
+  let b ← forAll (Gen.frequency [
+    (2, pure topHeight), (2, pure (topHeight - 1)), (1, Gen.nat (.constant (topHeight - 5) (topHeight - 2)))])
   let m ← forAllWith hex genMessage
   pure do
     let sk : SecretKey := ⟨[], P, prf, root, b, [], []⟩
@@ -654,11 +663,11 @@ def signedRandomizer (oracle : Oracle) : Property IO := propertyM do
     cover 30 "the first randomizer is taken" (toNat python = start)
     cover 15 "a later randomizer is taken" (toNat python ≠ start)
 
-/-- The search inside `sphincs.sign` goes on from 0 after `2^144 - 1`.
+/-- The search inside `sphincs.sign` goes on from 0 after `2^(8 N) - 1`.
 
 `the search of a randomizer` holds the specification to `sphincs.randomizer` from any start, and the first
 randomizer of a signature is never that near the wrap.  Here the hash that gives `sphincs.sign` its first
-randomizer answers `2^144 - k`. -/
+randomizer answers `2^(8 N) - k`. -/
 def signedRandomizerWraps (oracle : Oracle) : Property IO := propertyM do
   let P ← forAllWith hex genHash
   let prf ← forAllWith hex (genBytesN 32)
@@ -693,10 +702,10 @@ def topPath (oracle : Oracle) : Property IO := propertyM do
     annotate s!"the top leaf is {leaf}"
     cover 25 "the standard profile" (b = Profile.standard.b)
     cover 25 "the automated profile" (b = Profile.automated.b)
-    cover 10 "a leaf of the upper half of the top tree" (leaf ≥ 2 ^ 17)
+    cover 10 "a leaf of the upper half of the top tree" (leaf ≥ 2 ^ (topHeight - 1))
     ensure (leaf < 2 ^ b) s!"the top leaf {leaf} is not one of the 2^{b} kept"
     let siblings := (List.range b).map fun z => be 2 z ++ be (N - 2) ((leaf / 2 ^ z).xor 1)
-    let surrogates := (List.range (18 - b)).map fun j => [0xFF, 0xFF] ++ be (N - 2) j
+    let surrogates := (List.range (topHeight - b)).map fun j => [0xFF, 0xFF] ++ be (N - 2) j
     sig.drop (layerStart 2 + 4 + V * N) === (siblings ++ surrogates).flatten
 
 /-- A message of another length is refused by both signers: by the specification before any call of the

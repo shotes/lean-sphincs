@@ -16,6 +16,19 @@ open leanSphincs leanSphincs.Spec
 
 /-! ### Keys and signatures, made by the oracle -/
 
+/-- The height of the top tree. -/
+def topHeight : Nat := LAYERS.getD 2 0
+
+/-- The bytes of a message in the word `m1`, after the 32 of `m0`. -/
+def mTail : Nat := MSG_LEN - 32
+
+/-- The zero bytes after a signature, to a whole word. -/
+def sigPadding : Nat := (32 - SIG % 32) % 32
+
+/-- The bytes of the call data of `abi.encodeCall`: the selector, five words of head, the length, the signature and its
+padding. -/
+def calldataBytes : Nat := 4 + 6 * 32 + SIG + sigPadding
+
 /-- A key of the oracle (`oracle/signer.py`): its seed is 32 bytes of one value, so that few keys are made. -/
 structure Key where
   seed : UInt8
@@ -39,7 +52,7 @@ def genKey : Gen Key :=
     (3, do
       let seed ← Gen.integral (.constant 0 3)
       let b ← Gen.nat (.constant 2 5)
-      let offset ← genNatBits (18 - b)
+      let offset ← genNatBits (topHeight - b)
       pure ⟨seed, b, some offset⟩)]
 
 /-- A message: one of a few, so that the oracle signs it once, or any 36 bytes. -/
@@ -178,7 +191,7 @@ inductive Encoding where
   | gap (junk : List UInt8)
   /-- Bytes after the padded signature. -/
   | trailing (junk : List UInt8)
-  /-- Only some of the 18 bytes of padding. -/
+  /-- Only some of the bytes of padding. -/
   | unpadded (kept : Nat)
   /-- A byte of the padding is not zero. -/
   | paddingByte (position : Nat) (value : UInt8)
@@ -200,15 +213,16 @@ def genOdd : Gen Encoding := do
   Gen.frequency [
     (3, do
       let field ← Gen.nat (.constant 0 2)
-      let position ← Gen.nat (.constant (if field = 2 then 4 else N) 31)
+      let position ← Gen.nat (.constant (if field = 2 then mTail else N) 31)
       pure (.dirty field position value)),
     (1, .gap <$> genBytes (.linear 1 80)),
     (1, .trailing <$> genBytes (.linear 1 80)),
-    (1, .unpadded <$> Gen.nat (.constant 0 17)),
-    (1, (.paddingByte · value) <$> Gen.nat (.constant 0 17)),
-    (1, .declared <$> Gen.choice [Gen.nat (.constant 5600 5700), genNatBits 256, pure SIG]),
+    (1, .unpadded <$> Gen.nat (.constant 0 (sigPadding - 1))),
+    (1, (.paddingByte · value) <$> Gen.nat (.constant 0 (sigPadding - 1))),
+    (1, .declared <$> Gen.choice [Gen.nat (.constant (SIG - 46) (SIG + 54)), genNatBits 256, pure SIG]),
     (1, .offset <$> Gen.choice [Gen.nat (.constant 0 400), genNatBits 256, genNatBits 64]),
-    (1, .truncated <$> Gen.choice [Gen.nat (.constant 0 200), Gen.nat (.constant 5800 5870)]),
+    (1, .truncated <$> Gen.choice [Gen.nat (.constant 0 200),
+      Gen.nat (.constant (calldataBytes - 60) (calldataBytes + 10))]),
     (1, .alias <$> Gen.nat (.constant 0 4)),
     (1, .selector <$> genBytes (.constant 0 4))]
 

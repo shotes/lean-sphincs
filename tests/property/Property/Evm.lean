@@ -84,7 +84,7 @@ def answersAsSpec (oracle : Oracle) (selector : List UInt8) (bound : Option Nat)
       let (index, _) := run (digest (triple.sig.take N) (triple.pk.take N) (triple.pk.drop N) triple.m)
       let top := (position index 2).2
       cover 20 "the top leaf is 2^10 or more" (top ≥ 2 ^ 10)
-      cover 8 "the top leaf is 2^17 or more" (top ≥ 2 ^ 17)
+      cover 8 s!"the top leaf is 2^{topHeight - 1} or more" (top ≥ 2 ^ (topHeight - 1))
       classify "the top leaf has a low bit set" (top % 2 = 1)
     -- The verifier on the call data.
     let calldata := encode selector triple encoding
@@ -98,8 +98,8 @@ def answersAsSpec (oracle : Oracle) (selector : List UInt8) (bound : Option Nat)
       label "the decoder reverts"
       result.status === "revert"
     | some (P, root, m0, m1, sig) =>
-      let clean := (P.drop N ++ root.drop N ++ m1.drop 4).all (· == 0)
-      let (lean, calls) := runLogged (verify (P.take N ++ root.take N) (m0 ++ m1.take 4) sig)
+      let clean := (P.drop N ++ root.drop N ++ m1.drop mTail).all (· == 0)
+      let (lean, calls) := runLogged (verify (P.take N ++ root.take N) (m0 ++ m1.take mTail) sig)
       let leanInputs ← hashInputs calls
       let same := sig == triple.sig && clean
       cover 30 "the call holds the triple" same
@@ -108,7 +108,7 @@ def answersAsSpec (oracle : Oracle) (selector : List UInt8) (bound : Option Nat)
         | .canonical => true
         | _ => false
       cover 8 "a signature, in another encoding that holds it" (signed && same && !plain)
-      for (field, bytes) in [("P", P.drop N), ("the root", root.drop N), ("m", m1.drop 4)] do
+      for (field, bytes) in [("P", P.drop N), ("the root", root.drop N), ("m", m1.drop mTail)] do
         cover 1 s!"a signature, with a byte set after {field}"
           (signed && sig == triple.sig && !bytes.all (· == 0))
       classify "the call holds another signature" (sig != triple.sig)
@@ -124,13 +124,13 @@ def answersAsSpec (oracle : Oracle) (selector : List UInt8) (bound : Option Nat)
             {leanInputs.length}"
         -- The digit sums are right, so the gas is the model's.
         if leanInputs.length = hashesToRoot && bound.isSome then
-          let model ← oracle.ask ["model", hex (P.take N ++ root.take N), hex (m0 ++ m1.take 4), hex sig]
+          let model ← oracle.ask ["model", hex (P.take N ++ root.take N), hex (m0 ++ m1.take mTail), hex sig]
           toString (result.gas + callOverhead) === model
       else
         result.inputs.length === 0
 
 /-- A signature made for the key whose root differs in one bit reaches the root of the key, so nothing refuses it
-but the comparison of the two roots: each of the 144 bits is compared. -/
+but the comparison of the two roots: each of its `8 N` bits is compared. -/
 def rootCompared (oracle : Oracle) (selector : List UInt8) : Property IO := propertyM do
   let key ← forAll genKey
   let m ← forAllWith hex genMessage
@@ -230,8 +230,8 @@ def toSum (digits : List Nat) (target : Nat) : List Nat :=
     (digits.foldl (fun (out, need) d => let down := min need d; (out ++ [d - down], need - down))
       ([], sum - target)).1
 
-/-- A code of 36 digits: any, with every digit one of a few values, or of a sum at the target or next to it;
-and any 112 bits after it. -/
+/-- A code of `V` digits: any, with every digit one of a few values, or of a sum at the target or next to it;
+and any bits after it, to a word. -/
 def genCode : Gen (List UInt8) := do
   let any := Gen.list (.singleton V) (Gen.nat (.constant 0 15))
   let digits ← Gen.choice [
@@ -240,7 +240,8 @@ def genCode : Gen (List UInt8) := do
     Gen.list (.singleton V) (Gen.element [0, 1, 14, 15]),
     (List.replicate V ·) <$> Gen.element [0, 1, 8, 15],
     toSum <$> any <*> Gen.element [T - 1, T, T + 1]]
-  let rest ← Gen.choice [genBytesN 14, pure (List.replicate 14 0), pure (List.replicate 14 0xFF)]
+  let rest ← Gen.choice [genBytesN (32 - V / 2), pure (List.replicate (32 - V / 2) 0),
+    pure (List.replicate (32 - V / 2) 0xFF)]
   pure (((List.range (V / 2)).map fun i => (16 * digits.getD (2 * i) 0 + digits.getD (2 * i + 1) 0).toUInt8) ++ rest)
 
 /-- The sum of the digits in lanes, which the verifier is generated with, against the sum digit by digit. -/
@@ -264,8 +265,8 @@ def callWithValue (oracle : Oracle) (calldata : List UInt8) (value : Nat) : Test
     | _, _, _ => failWith s!"the oracle answered {answer.take 200}"
   | _ => failWith s!"the oracle answered {answer.take 200}"
 
-/-- Bytes that must be zero, set in more than one place: among the 14 after `P`, the 14 after the root and the 28
-after the end of `m`.  An edit is a distance from the first of those bytes, and a value that is not zero. -/
+/-- Bytes that must be zero, set in more than one place: among the `32 - N` after `P`, as many after the root, and the
+`32 - mTail` after the end of `m`.  An edit is a distance from the first of those bytes, and a value that is not zero. -/
 inductive Dirty where
   /-- The same bytes after `P` and after the end of `m`, at the same distances.  The verifier shifts both words to
   their first such byte and refuses when either is not zero: with an exclusive or in the place of its `or`, these
@@ -280,22 +281,22 @@ inductive Dirty where
 
 def genDirty : Gen Dirty := do
   let value := Gen.integral (.constant 1 255)
-  let low14 := Prod.mk <$> Gen.nat (.constant 0 13) <*> value
-  let low28 := Prod.mk <$> Gen.nat (.constant 0 27) <*> value
+  let afterKey := Prod.mk <$> Gen.nat (.constant 0 (31 - N)) <*> value
+  let afterMessage := Prod.mk <$> Gen.nat (.constant 0 (31 - mTail)) <*> value
   Gen.frequency [
-    (3, .paired <$> Gen.list (.constant 1 4) low14),
-    (2, .afterP <$> Gen.list (.constant 1 4) low14),
-    (2, .afterRoot <$> Gen.list (.constant 1 4) low14),
-    (2, .afterM <$> Gen.list (.constant 1 4) low28),
-    (2, .each <$> low14 <*> low14 <*> low28)]
+    (3, .paired <$> Gen.list (.constant 1 4) afterKey),
+    (2, .afterP <$> Gen.list (.constant 1 4) afterKey),
+    (2, .afterRoot <$> Gen.list (.constant 1 4) afterKey),
+    (2, .afterM <$> Gen.list (.constant 1 4) afterMessage),
+    (2, .each <$> afterKey <*> afterKey <*> afterMessage)]
 
 /-- The call data with those bytes set: `P` is the word at byte 4, the root at 36, `m1` at 100. -/
 def setDirty (calldata : List UInt8) : Dirty → List UInt8
-  | .paired edits => put (4 + N) edits (put (100 + 4) edits calldata)
+  | .paired edits => put (4 + N) edits (put (100 + mTail) edits calldata)
   | .afterP edits => put (4 + N) edits calldata
   | .afterRoot edits => put (36 + N) edits calldata
-  | .afterM edits => put (100 + 4) edits calldata
-  | .each p root m => put (4 + N) [p] (put (36 + N) [root] (put (100 + 4) [m] calldata))
+  | .afterM edits => put (100 + mTail) edits calldata
+  | .each p root m => put (4 + N) [p] (put (36 + N) [root] (put (100 + mTail) [m] calldata))
 where
   put (first : Nat) (edits : List (Nat × UInt8)) (bytes : List UInt8) : List UInt8 :=
     edits.foldl (fun bytes (k, value) => bytes.modify (first + k) fun _ => value) bytes
@@ -437,9 +438,9 @@ def entry (oracle : Oracle) (calldata : List UInt8) : Property IO := propertyM d
       classify "a call with 1 wei" (wei = 1)
       (← callWithValue oracle calldata wei).status === "revert"
 
-/-- A code of 36 digits whose sum the verifier must refuse or take: the target less 256 or 128, which a sum kept
+/-- A code of `V` digits whose sum the verifier must refuse or take: the target less 256 or 128, which a sum kept
 in one byte would take for it; next to the target; the target; every digit 0 or every digit 15; any.  And any
-112 bits after it. -/
+bits after it, to a word. -/
 def genVerifierCode : Gen (List UInt8) := do
   let any := Gen.list (.singleton V) (Gen.nat (.constant 0 15))
   let digits ← Gen.frequency [
@@ -449,7 +450,8 @@ def genVerifierCode : Gen (List UInt8) := do
     (2, toSum <$> any <*> pure T),
     (2, (List.replicate V ·) <$> Gen.element [0, 15]),
     (2, any)]
-  let rest ← Gen.choice [genBytesN 14, pure (List.replicate 14 0), pure (List.replicate 14 0xFF)]
+  let rest ← Gen.choice [genBytesN (32 - V / 2), pure (List.replicate (32 - V / 2) 0),
+    pure (List.replicate (32 - V / 2) 0xFF)]
   pure (((List.range (V / 2)).map fun i => (16 * digits.getD (2 * i) 0 + digits.getD (2 * i + 1) 0).toUInt8) ++ rest)
 
 /-- The digit sum of the verifier itself.  `digitSum` above runs the Python twin of the Yul that `evm/gen.py`
@@ -466,7 +468,7 @@ def verifierDigitSum (oracle : Oracle) (calldata : List UInt8) (refusedGas : Opt
     cover 8 "the sum is next to the target" (plain + 1 = T || plain = T + 1)
     cover 8 "the sum is the target" (plain = T)
     cover 4 "every digit is 0, or every digit is 15" (plain = 0 || plain = 15 * V)
-    cover 15 "the 112 bits after the code are set" ((code.drop 18).all (· == 0xFF))
+    cover 15 "the bits after the code are set" ((code.drop (V / 2)).all (· == 0xFF))
     let answer ← oracle.ask ["codecall", hex calldata, hex code]
     match answer.splitOn "\t" with
     | [status, output, gas, hashes] =>

@@ -182,7 +182,7 @@ def read_vectors():
 
     def triple(P, root, m0, m1, sig):
         P, root, m0, m1 = (bytes.fromhex(x) for x in (P, root, m0, m1))
-        return P[:N] + root[:N], m0 + m1[:4], bytes.fromhex(sig)
+        return P[:N] + root[:N], m0 + m1[: sphincs.MSG_LEN - 32], bytes.fromhex(sig)
 
     # Foundry runs the tests in the order of their names, and evm/gas.json lists the gas in that order.
     accepted = sorted((label, *triple(*rest)) for label, *rest in accepted)
