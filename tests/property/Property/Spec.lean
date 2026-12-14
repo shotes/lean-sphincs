@@ -559,6 +559,48 @@ def randomizerSearch (oracle : Oracle) : Property IO := propertyM do
       cover 3 "the search wraps" (toNat R < start % 2 ^ (8 * N))
       cover 5 "the first randomizer is taken" (tries = 1)
 
+/-- The search of a randomizer from a start whose top leaf is at an edge of the kept leaves: the last leaf that a key
+keeps, `2^b - 1`, which both searches take at once, or the first that it does not, `2^b`, which both pass.
+
+`the search of a randomizer` draws its start at random, and a top leaf lands on such an edge once in some fourteen
+thousand tries, so a search that takes the leaf `2^b` too signs as the specification nearly always.  The oracle finds
+a start whose top leaf is at an edge, and the specification says which edge it is. -/
+def randomizerEdge (oracle : Oracle) : Property IO := propertyM do
+  let P ← forAllWith hex genHash
+  let root ← forAllWith hex genHash
+  let m ← forAllWith hex genMessage
+  let inside ← forAll Gen.bool
+  let from_ ← forAll (genNatBits (8 * N))
+  let attempts ← forAll (Gen.frequency [(1, pure 1), (2, Gen.nat (.constant 2 40))])
+  pure do
+    let top := LAYERS.getD 2 0
+    let answer ← oracle.ask ["edge", hex P, hex root, hex m, toString from_, if inside then "in" else "out"]
+    let some start := answer.toNat? | failWith s!"the oracle answered {answer}"
+    let leaf := (position (run (digest (be N start) P root m)).1 2).2
+    -- The `b` of the edge: the leaf is the last that a key of height `b` keeps, or the first that it does not.
+    let edge := (List.range (top + 1)).find? fun b => if inside then leaf + 1 = 2 ^ b else leaf = 2 ^ b && b < top
+    let some b := edge | failWith s!"the top leaf {leaf} is at no edge"
+    annotate s!"the top leaf is {leaf}, and the key keeps 2^{b} leaves"
+    cover 40 "the last leaf kept" inside
+    cover 40 "the first leaf not kept" (!inside)
+    cover 30 "the edge is at 2^10 or above" (b ≥ Profile.standard.b)
+    let sk : SecretKey := ⟨[], P, [], root, b, [], []⟩
+    let (found, calls) := runCounted (randomizer sk m attempts start)
+    let python ← oracle.ask ["randomizer", hex P, hex root, toString b, hex m, toString attempts, toString start]
+    -- The answer of the specification on the left, of `sphincs.randomizer` on the right.
+    match found with
+    | none =>
+      "none" === python
+      calls.count === attempts
+    | some (R, index, indices) =>
+      s!"{hex R}\t{index}\t{nats indices}" === python
+      calls.count === (toNat R + 2 ^ (8 * N) - start) % 2 ^ (8 * N) + 1
+    if inside then
+      (found.map fun (R, _, _) => toNat R) === some start
+    else
+      ensure (found.all fun (R, _, _) => toNat R != start) s!"the leaf 2^{b} is taken for a key that keeps 2^{b}"
+      cover 4 "past the edge, a later randomizer is taken" found.isSome
+
 /-- The randomizer of a signature that `sphincs.py` makes is the one that the first lines of `sign` find.
 
 `sphincs.sign` gives its search the first randomizer, and a signature of the specification takes a minute, so
@@ -895,6 +937,8 @@ def main (args : List String) : IO UInt32 := do
     ("a seed of another length makes a key in the specification, and sphincs.keygen refuses it",
       ((keySeedLengths oracle).withTests cases).withCoverFrom long),
     ("the search of a randomizer, across the wrap", ((randomizerSearch oracle).withTests cases).withCoverFrom long),
+    ("the search of a randomizer at an edge of the kept leaves",
+      (((randomizerEdge oracle).withTests cases).withCoverFrom long).withShrinkTries 200),
     ("the randomizer of a signature of sphincs.py", ((signedRandomizer oracle).withTests cases).withCoverFrom 50),
     ("the search inside sphincs.sign, across the wrap",
       (((signedRandomizerWraps oracle).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 20),

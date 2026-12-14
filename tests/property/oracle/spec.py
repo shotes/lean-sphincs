@@ -26,6 +26,8 @@
 #     profiles                                      `<heights> <heights> <limits>`, each of the standard profile
 #                                                   and of the automated: sphincs.py, then scripts/scheme.py twice.
 #     randomizer <P> <root> <b> <m> <attempts> <R>  `<R> <index> <indices>`
+#     edge <P> <root> <m> <R> <in|out>              The first randomizer from `R` on whose top leaf is at an edge of
+#                                                   the kept leaves: `2^b - 1` (`in`) or `2^b` (`out`), for some `b`.
 #     start <S> <b> <m>                             The first randomizer that `sign` tries, as a number.
 #     signlayer <S> <b> <index> <layer> <M>         `<sig> <root>`
 #     sign <S> <b> <m>
@@ -104,6 +106,19 @@ def counter_of_sum(P, layer, tree, leaf, M, total, attempts):
         if sum(sphincs.digits(P, layer, tree, leaf, M, sphincs.be32(c))) == total:
             return c
     return None
+
+
+def edge(P, root, m, R, inside):
+    """The first randomizer from `R` on, modulo 2^(8 N), whose top leaf is at an edge of the kept leaves of some key:
+    the last that it keeps, 2^b - 1 for a b from 0 to the height of the top tree, or the first that it does not, 2^b
+    for a b below that height.  A top leaf lands on one of these once in some fourteen thousand tries."""
+    top = LAYERS[2]
+    edges = {(1 << b) - 1 for b in range(top + 1)} if inside else {1 << b for b in range(top)}
+    while True:
+        index, _ = sphincs.digest(R.to_bytes(N, "big"), P, root, m)
+        if sphincs.position(index, 2)[1] in edges:
+            return R
+        R = (R + 1) % 2 ** (8 * N)
 
 
 def bounded(attempts, search, *arguments):
@@ -302,6 +317,8 @@ def answer(words):
             if found is None:
                 return "none"
             return f"{tohex(found[0])}\t{found[1]}\t{numbers(found[2])}"
+        case ["edge", P, root, m, R, side]:
+            return str(edge(unhex(P), unhex(root), unhex(m), int(R), side == "in"))
         case ["signedrandomizer", P, prf, root, b, m, *first]:
             first = int(first[0]) if first else None
             return tohex(signed_randomizer(unhex(P), unhex(prf), unhex(root), int(b), unhex(m), first))
