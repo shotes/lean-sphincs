@@ -1,0 +1,53 @@
+# Property tests of leanSPHINCS, written with lean-hedgehog.
+# A separate package outside formal/, so the proofs gain no dependency and
+# formal/BUILT, which hashes every Lean source under formal/, stays as it is.
+name = "leanSphincsProperty"
+# The dependencies of formal/ are already fetched and built there.
+packagesDir = "../../formal/.lake/packages"
+defaultTargets = []
+
+[leanOptions]
+autoImplicit = false
+
+[[require]]
+name = "leansphincs"
+path = "../../formal"
+
+# lean-hedgehog v0.4.0.
+[[require]]
+name = "hedgehog"
+git = "https://github.com/hedgehogqa/lean-hedgehog"
+rev = "5caf9df314755b81977caf17eee759d258cb9b06"
+
+# What every driver shares: generators, hexadecimal, the oracle process,
+# and the scheme run over Keccak-f[1600].
+[[lean_lib]]
+name = "Support"
+
+# The drivers and what they import.
+[[lean_lib]]
+name = "Property"
+globs = ["Property.+"]
+
+# No driver is a default target:
+#     lake exe hash-property [cases]
+[[lean_exe]]
+name = "hash-property"
+root = "Property.Hash"
+
+[[lean_exe]]
+name = "spec-property"
+root = "Property.Spec"
+
+[[lean_exe]]
+name = "evm-property"
+root = "Property.Evm"
+
+[[lean_exe]]
+name = "gate-property"
+root = "Property.Gate"
+
+# Two minutes a case.
+[[lean_exe]]
+name = "slow-property"
+root = "Property.Slow"
