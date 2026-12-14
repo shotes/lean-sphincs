@@ -15,6 +15,9 @@
 #     counterofsum <P> <layer> <tree> <leaf> <M> <total> <attempts>
 #     wotscounter <P> <S> <layer> <tree> <leaf> <M> <attempts>
 #                                                   The counter of `sphincs.wots_sign`, stopped at that number.
+#     leastcounter <P> <layer> <tree> <leaf> <M> <c>
+#                                                   `M` with its last four bytes counted up until the least counter
+#                                                   whose digits sum to T is `c`.
 #     wotssign <P> <S> <layer> <tree> <leaf> <M>
 #     wotspkfromsig <P> <layer> <tree> <leaf> <M> <sig>
 #     forssign <P> <S> <tree> <leaf> <indices>      `<key> <sig>`
@@ -106,6 +109,17 @@ def counter_of_sum(P, layer, tree, leaf, M, total, attempts):
         if sum(sphincs.digits(P, layer, tree, leaf, M, sphincs.be32(c))) == total:
             return c
     return None
+
+
+def least_counter(P, layer, tree, leaf, M, c):
+    """`M` with its last four bytes counted up from their own number, modulo 2^32, until the least counter whose
+    digits sum to T is `c`.  The least counter of a value is 0 once in some seventeen hundred values."""
+    head, k = M[:-4], int.from_bytes(M[-4:], "big")
+    while True:
+        value = head + (k % 2**32).to_bytes(4, "big")
+        if counter(P, layer, tree, leaf, value, c + 1, 0) == c:
+            return value
+        k += 1
 
 
 def edge(P, root, m, R, inside):
@@ -291,6 +305,8 @@ def answer(words):
             place = unhex(P), unhex(S), int(layer), int(tree), int(leaf), unhex(M)
             sig = bounded(int(attempts), sphincs.wots_sign, *place)
             return "none" if sig is None else str(int.from_bytes(sig[:4], "big"))
+        case ["leastcounter", P, layer, tree, leaf, M, c]:
+            return tohex(least_counter(unhex(P), int(layer), int(tree), int(leaf), unhex(M), int(c)))
         case ["wotssign", P, S, layer, tree, leaf, M]:
             return tohex(sphincs.wots_sign(unhex(P), unhex(S), int(layer), int(tree), int(leaf), unhex(M)))
         case ["wotspkfromsig", P, layer, tree, leaf, M, sig]:

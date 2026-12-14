@@ -305,6 +305,39 @@ def counterSearch (oracle : Oracle) : Property IO := propertyM do
       x === run (digits p.P p.layer p.tree p.leaf p.M (be 4 c))
       calls.count === c - start + 1
 
+/-- A one-time key whose least counter is 0, 1 or 2: the search of the specification finds it in that many attempts
+and one more, and none in that many; `sphincs.wots_sign`, stopped at the same numbers, gives the same; and the two
+one-time signatures are the same bytes, at the cost of the model.
+
+The least counter of a value is 0 once in some seventeen hundred values, so a search that starts at 1 signs as the
+specification on nearly every value: `the search of a counter` from 0 meets such a value once in some five thousand
+cases.  The oracle counts the last four bytes of the value up until its least counter is the one drawn. -/
+def leastCounter (oracle : Oracle) (step derive encoding : Nat) : Property IO := propertyM do
+  let p ← forAllWith Place.text genPlace
+  let c ← forAll (Gen.frequency [(3, pure 0), (1, pure 1), (1, pure 2)])
+  pure do
+    let M ← oracle.askBytes (["leastcounter"] ++ p.words ++ [hex p.M, toString c])
+    annotate s!"the value is {hex M}"
+    cover 40 "the least counter is 0" (c = 0)
+    cover 10 "the least counter is 1" (c = 1)
+    cover 10 "the least counter is 2" (c = 2)
+    match run (wotsCounter p.P p.layer p.tree p.leaf M (c + 1) 0) with
+    | some (found, x) =>
+      found === c
+      x.sum === T
+    | none => failWith s!"the specification finds no counter in {c + 1} attempts"
+    ensure (run (wotsCounter p.P p.layer p.tree p.leaf M c 0)).isNone
+      s!"the specification finds a counter in {c} attempts"
+    -- The answer of the specification on the left, of `sphincs.wots_sign` on the right.
+    toString c === (← oracle.ask (["wotscounter"] ++ p.secretWords ++ [hex M, toString (c + 1)]))
+    "none" === (← oracle.ask (["wotscounter"] ++ p.secretWords ++ [hex M, toString c]))
+    let (signature, calls) := runCounted (wotsSign p.P p.S p.layer p.tree p.leaf M)
+    let some sig := signature | failWith "the specification gave no signature"
+    toNat (sig.take 4) === c
+    sameText "the signature" (hex sig) (← oracle.ask (["wotssign"] ++ p.secretWords ++ [hex M]))
+    if p.P.length = N && p.S.length = 32 then
+      calls.count === (c + 1) * encoding + derive + T * step
+
 /-- A one-time signature, and the key that the verifier reads from it. -/
 def oneTimeSignature (oracle : Oracle) (step derive encoding : Nat) : Property IO := propertyM do
   let p ← forAllWith Place.text genPlace
@@ -919,6 +952,9 @@ def main (args : List String) : IO UInt32 := do
     ("the digits of what a one-time key signs", (encoded oracle).withTests cases),
     ("a one-time key", (oneTimeKey oracle (model "LEAF")).withTests cases),
     ("the search of a counter", ((counterSearch oracle).withTests cases).withCoverFrom long),
+    ("a one-time key whose least counter is 0, 1 or 2",
+      (((leastCounter oracle (model "STEP") (model "WOTS_DERIVE") (model "ENCODING")).withTests cases).withCoverFrom
+        long).withShrinkTries 200),
     ("a one-time signature, and the key read back from it",
       ((oneTimeSignature oracle (model "STEP") (model "WOTS_DERIVE") (model "ENCODING")).withTests
         (few 2)).withCoverFrom (fewOf long 2)),
