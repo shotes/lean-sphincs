@@ -176,7 +176,7 @@ def refusedWithinGasBound (oracle : Oracle) (selector : List UInt8) (bound : Nat
     ensure (result.gas + callOverhead ≤ bound)
       s!"the call uses {result.gas + callOverhead} gas, and the bound is {bound}"
 
-/-- Such a call runs no more hashes than the 812 of a verification.  At `1758c48` it ran more: the same finding. -/
+/-- Such a call runs no more hashes than the 900 of a verification.  At `1758c48` it ran more: the same finding. -/
 def refusedWithinHashCount (oracle : Oracle) (selector : List UInt8) : Property IO := propertyM do
   let key ← forAll genKey
   let m ← forAllWith hex genMessage
@@ -265,8 +265,9 @@ def callWithValue (oracle : Oracle) (calldata : List UInt8) (value : Nat) : Test
     | _, _, _ => failWith s!"the oracle answered {answer.take 200}"
   | _ => failWith s!"the oracle answered {answer.take 200}"
 
-/-- Bytes that must be zero, set in more than one place: among the `32 - N` after `P`, as many after the root, and the
-`32 - mTail` after the end of `m`.  An edit is a distance from the first of those bytes, and a value that is not zero. -/
+/-- Bytes that must be zero, set in more than one place: among the `32 - N` after `P`, as many after the root, and
+the `32 - mTail` after the end of `m`.  An edit is a distance from the first of those bytes, and a value that is not
+zero. -/
 inductive Dirty where
   /-- The same bytes after `P` and after the end of `m`, at the same distances.  The verifier shifts both words to
   their first such byte and refuses when either is not zero: with an exclusive or in the place of its `or`, these
@@ -457,7 +458,7 @@ def genVerifierCode : Gen (List UInt8) := do
 /-- The digit sum of the verifier itself.  `digitSum` above runs the Python twin of the Yul that `evm/gen.py`
 writes, and no signature has a sum far from the target.  Here the oracle gives the verifier a code in the place
 of the encoding hash of the bottom layer: it goes on to the chains when the digits sum to the target, and else
-refuses there, after 179 hashes and at the gas that `evm/gas.json` records for a refusal at that layer. -/
+refuses there, after 190 hashes and at the gas that `evm/gas.json` records for a refusal at that layer. -/
 def verifierDigitSum (oracle : Oracle) (calldata : List UInt8) (refusedGas : Option Nat) : Property IO :=
   propertyM do
   let code ← forAllWith hex genVerifierCode

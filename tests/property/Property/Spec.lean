@@ -78,7 +78,7 @@ def genSeed : Gen (List UInt8) :=
 def genKeySeed : Gen (List UInt8) :=
   Gen.frequency [(2, (List.replicate 32 ·) <$> Gen.integral (.constant 0 3)), (1, genBytesN 32)]
 
-/-- A message: one of a few, or any 36 bytes. -/
+/-- A message: one of a few, or any `MSG_LEN` bytes. -/
 def genMessage : Gen (List UInt8) :=
   Gen.frequency [
     (3, (fun (i : UInt8) => (List.range MSG_LEN).map fun j => i + 7 * j.toUInt8) <$> Gen.integral (.constant 0 7)),
@@ -568,8 +568,8 @@ def parameters (oracle : Oracle) : Property IO := propertyM do
 
 /-- The first read of key generation at the two profiles: the public parameter `P` and the secret `prf`.
 
-Key generation at `b = 10` takes the specification a minute, and hours at the automated profile, so it is run here to its
-first call of the permutation, which is that read.  `sphincs.keygen` is run as it stands, to its first one-time
+Key generation at `b = 10` takes the specification a minute, and hours at the automated profile, so it is run here to
+its first call of the permutation, which is that read.  `sphincs.keygen` is run as it stands, to its first one-time
 key: it refuses a `b` that is no profile, and the keys of the other properties are made around that. -/
 def keyDerivation (oracle : Oracle) : Property IO := propertyM do
   let S ← forAllWith hex (genBytesN 32)

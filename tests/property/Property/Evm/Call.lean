@@ -55,7 +55,7 @@ def genKey : Gen Key :=
       let offset ← genNatBits (topHeight - b)
       pure ⟨seed, b, some offset⟩)]
 
-/-- A message: one of a few, so that the oracle signs it once, or any 36 bytes. -/
+/-- A message: one of a few, so that the oracle signs it once, or any `MSG_LEN` bytes. -/
 def genMessage : Gen (List UInt8) :=
   Gen.frequency [
     (3, (fun (i : UInt8) => (List.range MSG_LEN).map fun j => i + 7 * j.toUInt8) <$> Gen.integral (.constant 0 7)),
