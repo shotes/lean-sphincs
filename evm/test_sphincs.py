@@ -19,6 +19,21 @@ class SigningBoundaryTests(unittest.TestCase):
             for size in (sphincs.MSG_LEN - 1, sphincs.MSG_LEN + 1):
                 self.assertIsNone(sphincs.sign(None, bytes(size)))
 
+    def test_verify_refuses_a_message_of_another_length(self):
+        # Every step after the checks of the lengths accepts, as for a signature made with MSG_LEN set to the
+        # length of m: only the check of that length can refuse it.
+        pk, sig = bytes(2 * sphincs.N), bytes(sphincs.SIG)
+        with (
+            patch.object(sphincs, "digest", return_value=(0, [0] * sphincs.K)),
+            patch.object(sphincs, "fors_pk_from_sig", return_value=bytes(sphincs.N)),
+            patch.object(sphincs, "wots_pk_from_sig", return_value=bytes(sphincs.N)),
+            patch.object(sphincs, "climb", return_value=pk[sphincs.N:]),
+        ):
+            self.assertTrue(sphincs.verify(pk, bytes(sphincs.MSG_LEN), sig))
+            for size in (0, sphincs.MSG_LEN - 1, sphincs.MSG_LEN + 1):
+                with self.subTest(size=size):
+                    self.assertFalse(sphincs.verify(pk, bytes(size), sig))
+
     def test_wots_counter_first_last_and_exhaustion(self):
         q, r = divmod(sphincs.T, sphincs.W - 1)
         good = [sphincs.W - 1] * q + ([r] if r else []) + [0] * (sphincs.V - q - bool(r))
