@@ -90,6 +90,7 @@ Without its check of the length of the message, `sphincs.verify` takes a signatu
 Without its check of the length of the key, it hashes the parts before it refuses them at the root, and changes no answer: finding 10. `a part of another length is refused before any call` now holds `sphincs.verify` to no call of Keccak-256, as the specification makes none.
 A sweep of 474 of the verifier found two that `evm-property` passed and `forge test` fails, each a shift of the check of the bytes that must be zero one bit too long; `each bit that must be zero, set alone, is refused` fails them.
 A sweep of 437 of the specification found none that a property could close: the three that every driver passes change key generation at heights 19 and 20 alone, and `lake build Proof.Spec.LiftSpec` fails them.
+Sweeps of swaps, of arguments, operands and names, 1,322 in `sphincs.py` and 126 in the verifier, found findings 9 and 10 and no other gap.
 No disagreement was found between the three on what a signature is.
 
 At `27c690a`, a verifier guard fault could hash an invalid-length public key
