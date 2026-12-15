@@ -398,6 +398,12 @@ def answer(words):
             return tohex(signer.resign(name, unhex(m), unhex(sig), int(layer), int(total), 0, False))
         case ["verify", pk, m, sig]:
             return "true" if sphincs.verify(unhex(pk), unhex(m), unhex(sig)) else "false"
+        case ["verifytrace", pk, m, sig]:
+            accepted, inputs = common.logged(
+                lambda: sphincs.verify(unhex(pk), unhex(m), unhex(sig))
+            )
+            hashes = ",".join(value.hex() for value in inputs) or "-"
+            return ("true" if accepted else "false") + "\t" + hashes
         case ["model"]:
             return "\t".join(f"{name}={getattr(scheme, name)}" for name in MODEL)
         case ["leanvectors"]:

@@ -83,6 +83,18 @@ A sweep of 257 one-line mutants of `sphincs.py`, screened and sampled through th
 A sweep of 474 of the verifier found two that `evm-property` passed and `forge test` fails, each a shift of the check of the bytes that must be zero one bit too long; `each bit that must be zero, set alone, is refused` fails them.
 No disagreement was found between the three on what a signature is.
 
+At `27c690a`, a verifier guard fault could hash an invalid-length public key
+or message, then return `false`. The old length property, `scripts/check.py`,
+seven Python unit tests and 38 Forge tests passed the fault. The new property
+`an invalid length makes Python hash nothing` failed after one case and zero
+shrinks, and passed 100 cases after restoring the guard. Its six boundary
+classes all met their 5% minimum. See
+[findings/27c690a.md](findings/27c690a.md).
+The property also passed 100 cases under Python `-O`, with all six minima.
+All five previous drivers also exited 0 on the fault: 11 hash, 36 spec,
+15 EVM and two slow properties passed, and the gate had its four expected
+failures. Every printed coverage minimum in those runs was enforced and met.
+
 ## Not covered
 
 Full key generation and end-to-end signing with a genuine automated key

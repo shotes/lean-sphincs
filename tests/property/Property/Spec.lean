@@ -968,6 +968,34 @@ def verifyLengths (oracle : Oracle) : Property IO := propertyM do
     | .error _ => failWith "the specification hashes parts of these lengths"
     (← oracle.ask ["verify", hex pk, hex m, hex sig]) === "false"
 
+/-- A wrong length returns before hashing, in both the specification and the
+Python reference. Each single-field boundary is drawn separately. -/
+def verifyLengthTraces (oracle : Oracle) : Property IO := propertyM do
+  let pk ← forAllWith hex (genBytesN (2 * N))
+  let m ← forAllWith hex genMessage
+  let sig ← forAllWith (fun bytes => hex (bytes.take 4)) (genBytesN SIG)
+  let variant ← forAll (Gen.element [0, 1, 2, 3, 4, 5])
+  pure do
+    let (pk, m, sig) := match variant with
+      | 0 => (pk.dropLast, m, sig)
+      | 1 => (pk ++ [0], m, sig)
+      | 2 => (pk, m.dropLast, sig)
+      | 3 => (pk, m ++ [0], sig)
+      | 4 => (pk, m, sig.dropLast)
+      | _ => (pk, m, sig ++ [0])
+    cover 5 "a short public key" (variant = 0)
+    cover 5 "a long public key" (variant = 1)
+    cover 5 "a short message" (variant = 2)
+    cover 5 "a long message" (variant = 3)
+    cover 5 "a short signature" (variant = 4)
+    cover 5 "a long signature" (variant = 5)
+    match runToFirstCall (verify pk m sig) with
+    | .ok accepted => accepted === false
+    | .error _ => failWith "the specification hashes an invalid length"
+    let answer ← oracle.ask ["verifytrace", hex pk, hex m, hex sig]
+    ensure (answer == "false\t-")
+      s!"sphincs.py answered or hashed an invalid length: {answer.take 160}"
+
 end SpecProperty
 
 open SpecProperty in
@@ -993,6 +1021,9 @@ def main (args : List String) : IO UInt32 := do
   -- The number of cases from which a run is asked the share of each kind.  `withCoverFrom` counts the tests of
   -- its own property, so a slow one is asked from the tests it runs at that number of cases.
   let long := 200
+  let lengthTrace := (verifyLengthTraces oracle).withTests cases
+  let lengthTrace := lengthTrace.withCoverFrom 100
+  let lengthTrace := lengthTrace.withShrinkTries 0
   let ok ← checkGroup "spec" [
     ("be writes a number modulo its width", (bigEndian oracle).withTests cases),
     ("toNat reads back what be writes", readsBack.withTests cases),
@@ -1044,6 +1075,7 @@ def main (args : List String) : IO UInt32 := do
       (((verified oracle model).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 4),
     ("a part of another length is refused before any call",
       (((verifyLengths oracle).withTests cases).withCoverFrom long).withShrinks 100),
+    ("an invalid length makes Python hash nothing", lengthTrace),
     ("the known answers of formal/Tests/Spec.lean are those of sphincs.py", (leanVectors oracle).withTests 1),
     ("a whole signature is the Python signer's, at the cost of the model",
       ((wholeSignature oracle model).withTests (few 50)).withShrinks 0)] select
