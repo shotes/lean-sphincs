@@ -80,6 +80,7 @@ Among them are P13 and L14, each at a value that a draw meets once in thousands,
 Findings 7 and 8 were found there. Each is a constant of `sphincs.py` that the oracle sets for the call, so that no property read the value itself: the number of attempts of the searches, and the names of the two profiles in `sphincs.keygen`.
 A fault of one line in each passed every driver and the checks of the repository; `the parameters of the specification are those of sphincs.py` and `sphincs.keygen reads b, not the names of the two profiles` fail them on the first case, and pass without them.
 A sweep of 257 one-line mutants of `sphincs.py`, screened and sampled through the drivers, found no other gap.
+A sweep of 474 of the verifier found two that `evm-property` passed and `forge test` fails, each a shift of the check of the bytes that must be zero one bit too long; `each bit that must be zero, set alone, is refused` fails them.
 No disagreement was found between the three on what a signature is.
 
 ## Not covered
