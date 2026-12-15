@@ -65,6 +65,23 @@ class SigningBoundaryTests(unittest.TestCase):
                              (bytes(sphincs.N), last_index, []))
         seen.assert_called_once()
 
+    def test_keygen_reads_b_not_the_names_of_the_profiles(self):
+        # No test makes a key of the automated profile, which takes hours: make one of height 2 under each name.
+        seed, b = bytes(range(sphincs.SEED_LEN)), 2
+        leaf = lambda P, S, layer, tree, j: j.to_bytes(sphincs.N, "big")
+        keys = []
+        for standard, automated in ((b, b + 1), (b - 1, b), (b + 1, b)):
+            with (
+                patch.object(sphincs, "STANDARD", standard),
+                patch.object(sphincs, "AUTOMATED", automated),
+                patch.object(sphincs, "wots_pk", side_effect=leaf),
+            ):
+                keys.append(sphincs.keygen(seed, b))
+        self.assertEqual(keys[1], keys[0])
+        self.assertEqual(keys[2], keys[0])
+        kept = keys[0][1][5]
+        self.assertEqual([len(level) for level in kept], [2**(b - z) for z in range(b + 1)])
+
     def test_randomizer_exhaustion_propagates_to_sign(self):
         key = (b"", b"", b"", b"", sphincs.STANDARD, [], [])
         outside_standard = 1 << (sum(sphincs.LAYERS[:2]) + sphincs.STANDARD)
