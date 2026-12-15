@@ -942,9 +942,9 @@ def genResize : Gen Resize :=
     (2, pure .empty), (1, pure .shorter), (1, pure .longer), (1, .cut <$> Gen.nat (.constant 0 100)),
     (1, pure .twice)]
 
-/-- A key, a message or a signature of another length is refused by both verifiers, an empty one too: by the
-specification before any call of the permutation.  `the verifier, and its cost` changes the parts of a signed
-triple by one byte, and one case in three of this one changes more than one part.
+/-- A key, a message or a signature of another length is refused by both verifiers, an empty one too, before
+any call: of the permutation by the specification, of Keccak-256 by `sphincs.verify`.  `the verifier, and its cost`
+changes the parts of a signed triple by one byte, and one case in three of this one changes more than one part.
 
 The parts are any bytes, and the signature one byte repeated: a failure then has little to shrink. -/
 def verifyLengths (oracle : Oracle) : Property IO := propertyM do
@@ -965,9 +965,11 @@ def verifyLengths (oracle : Oracle) : Property IO := propertyM do
     cover 15 "more than one part" (parts != 1 && parts != 2 && parts != 4)
     cover 15 "a part is empty" (pk.isEmpty || m.isEmpty || sig.isEmpty)
     match runToFirstCall (verify pk m sig) with
-    | .ok accepted => accepted === false
+    | .ok accepted =>
+      accepted === false
+      -- The answer of `sphincs.verify`, and its calls of Keccak-256: none, as the specification makes none.
+      (← oracle.ask ["verifycalls", hex pk, hex m, hex sig]) === s!"{accepted}\t0"
     | .error _ => failWith "the specification hashes parts of these lengths"
-    (← oracle.ask ["verify", hex pk, hex m, hex sig]) === "false"
 
 /-- A wrong length returns before hashing, in both the specification and the
 Python reference. Each single-field boundary is drawn separately. -/

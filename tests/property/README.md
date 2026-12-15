@@ -64,21 +64,22 @@ A report gives the share of each kind of case. The minimums of those shares are 
 
 ## Findings
 
-| # | Finding                                                                                         | State                               |
-| - | ----------------------------------------------------------------------------------------------- | ----------------------------------- |
-| 1 | A refused call could use more gas and hashes than the stated worst case                         | fixed upstream by #67               |
-| 2 | The Foundry test never varied the encoding of a call: three wrong verifiers passed its 36 tests | fixed upstream by #72               |
-| 3 | No vector takes the first randomizer, and none is of the automated profile                      | stands: issue #89, pull request #94 |
-| 4 | `formal/BUILT` does not cover the lakefile, the toolchain or the manifest                       | stands                              |
-| 5 | `formal/BUILT` is taken over the sources joined end to end, without their names                 | stands                              |
-| 6 | No driver compared a whole signature of the automated profile                                   | covered here by `slow-property`     |
-| 7 | No check holds the number of attempts of `sphincs.py`'s searches to the specification's         | stands; covered here                |
-| 8 | No check makes an automated key with `sphincs.keygen`                                           | stands; covered here                |
-| 9 | No check gives `sphincs.verify` a signature of a message of another length                      | stands; covered here                |
+| #  | Finding                                                                                         | State                               |
+| -- | ----------------------------------------------------------------------------------------------- | ----------------------------------- |
+| 1  | A refused call could use more gas and hashes than the stated worst case                         | fixed upstream by #67               |
+| 2  | The Foundry test never varied the encoding of a call: three wrong verifiers passed its 36 tests | fixed upstream by #72               |
+| 3  | No vector takes the first randomizer, and none is of the automated profile                      | stands: issue #89, pull request #94 |
+| 4  | `formal/BUILT` does not cover the lakefile, the toolchain or the manifest                       | stands                              |
+| 5  | `formal/BUILT` is taken over the sources joined end to end, without their names                 | stands                              |
+| 6  | No driver compared a whole signature of the automated profile                                   | covered here by `slow-property`     |
+| 7  | No check holds the number of attempts of `sphincs.py`'s searches to the specification's         | stands; covered here                |
+| 8  | No check makes an automated key with `sphincs.keygen`                                           | stands; covered here                |
+| 9  | No check gives `sphincs.verify` a signature of a message of another length                      | stands; covered here                |
+| 10 | No check holds `sphincs.verify` to refuse a part of another length before it hashes             | stands; covered here                |
 
-Findings 4 and 5 are properties in a group that must fail: the driver fails when one passes. Findings 3, 6, 7, 8 and 9 are seeded faults that the checks of the repository pass.
+Findings 4 and 5 are properties in a group that must fail: the driver fails when one passes. Findings 3, 6, 7, 8, 9 and 10 are seeded faults that the checks of the repository pass.
 So was finding 2, until #72: each of its three verifiers now fails ten of the 38 tests.
-Finding 6 is in [findings/spec.md](findings/spec.md); findings 7, 8 and 9 are in [findings/34833cf.md](findings/34833cf.md).
+Finding 6 is in [findings/spec.md](findings/spec.md); findings 7 to 10 are in [findings/34833cf.md](findings/34833cf.md).
 
 At `34833cf` the 48 seeded faults of [findings/spec.md](findings/spec.md) and [findings/evm.md](findings/evm.md), written again for the sizes of #90, are each caught by a driver at 100 cases.
 Among them are P13 and L14, each at a value that a draw meets once in thousands, which passed every driver at `1d4be9d`: `a one-time key whose least counter is 0, 1 or 2` and `the search of a randomizer at an edge of the kept leaves` fail them. The checks of the repository catch both, as they did: a unit test fails on the first, and `lake build Proof.Spec.LiftSpec` on the second.
@@ -86,6 +87,7 @@ Findings 7 and 8 were found there. Each is a constant of `sphincs.py` that the o
 A fault of one line in each passed every driver and the checks of the repository; `the parameters of the specification are those of sphincs.py` and `sphincs.keygen reads b, not the names of the two profiles` fail them on the first case, and pass without them.
 A sweep of 257 one-line mutants of `sphincs.py`, screened and sampled through the drivers, found no other gap but one that it took for the same function, and that a sweep of swaps found again: finding 9.
 Without its check of the length of the message, `sphincs.verify` takes a signature of a message of another length, which no signer of the repository makes; `a signature of a message of another length is refused by both verifiers` fails it.
+Without its check of the length of the key, it hashes the parts before it refuses them at the root, and changes no answer: finding 10. `a part of another length is refused before any call` now holds `sphincs.verify` to no call of Keccak-256, as the specification makes none.
 A sweep of 474 of the verifier found two that `evm-property` passed and `forge test` fails, each a shift of the check of the bytes that must be zero one bit too long; `each bit that must be zero, set alone, is refused` fails them.
 A sweep of 437 of the specification found none that a property could close: the three that every driver passes change key generation at heights 19 and 20 alone, and `lake build Proof.Spec.LiftSpec` fails them.
 No disagreement was found between the three on what a signature is.
