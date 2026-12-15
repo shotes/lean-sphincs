@@ -85,6 +85,7 @@ Findings 7 and 8 were found there. Each is a constant of `sphincs.py` that the o
 A fault of one line in each passed every driver and the checks of the repository; `the parameters of the specification are those of sphincs.py` and `sphincs.keygen reads b, not the names of the two profiles` fail them on the first case, and pass without them.
 A sweep of 257 one-line mutants of `sphincs.py`, screened and sampled through the drivers, found no other gap.
 A sweep of 474 of the verifier found two that `evm-property` passed and `forge test` fails, each a shift of the check of the bytes that must be zero one bit too long; `each bit that must be zero, set alone, is refused` fails them.
+A sweep of 437 of the specification found none that a property could close: the three that every driver passes change key generation at heights 19 and 20 alone, and `lake build Proof.Spec.LiftSpec` fails them.
 No disagreement was found between the three on what a signature is.
 
 At `27c690a`, a verifier guard fault could hash an invalid-length public key
@@ -104,5 +105,8 @@ failures. Every printed coverage minimum in those runs was enforced and met.
 Full key generation and end-to-end signing with a genuine automated key
 at `b = 20` remain untested because key generation takes hours. The
 slow property compares `Spec.sign` and `sphincs.sign` at `b = 20` using
-a synthetic key. The searches of the signer past a few thousand attempts,
-`evm/gen.py` at other parameters, and the proofs remain outside this suite.
+a synthetic key. So a change to `Spec.keygen` at `b = 19` or `b = 20`
+alone passes every driver; `lake build Proof.Spec.LiftSpec` fails the
+three of the sweep. The searches of the signer past a few thousand
+attempts, `evm/gen.py` at other parameters, and the proofs remain
+outside this suite.
