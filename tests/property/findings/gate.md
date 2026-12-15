@@ -2,6 +2,8 @@
 
 Driver `Property/Gate.lean`, oracle `oracle/gate.py`.
 
+This file was written before pull request #90, at the sizes of then; the drivers and the seeded faults at `34833cf` are in [34833cf.md](34833cf.md).
+
     cd tests/property
     lake exe gate-property 100
 
