@@ -45,6 +45,8 @@
 #                                                   `MSG_LEN` the length of `m`, then `sphincs.verify` on it with
 #                                                   that `MSG_LEN`, and as it stands, `true` or `false` each.
 #     verify <pk> <m> <sig>
+#     verifycalls <pk> <m> <sig>                    `<true|false> <calls>`: `sphincs.verify`, and its number of calls
+#                                                   of Keccak-256.
 #     model                                         The numbers of scripts/scheme.py, `name=value` each.
 #     keygencost <b>                                `<permutations> <hash calls>` of scripts/scheme.py.
 #     statebytes <b>                                `state_bytes` of scripts/scheme.py.
@@ -419,6 +421,9 @@ def answer(words):
             return tohex(signer.resign(name, unhex(m), unhex(sig), int(layer), int(total), 0, False))
         case ["verify", pk, m, sig]:
             return "true" if sphincs.verify(unhex(pk), unhex(m), unhex(sig)) else "false"
+        case ["verifycalls", pk, m, sig]:
+            ok, inputs = common.logged(lambda: sphincs.verify(unhex(pk), unhex(m), unhex(sig)))
+            return ("true" if ok else "false") + "\t" + str(len(inputs))
         case ["model"]:
             return "\t".join(f"{name}={getattr(scheme, name)}" for name in MODEL)
         case ["leanvectors"]:
