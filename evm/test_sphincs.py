@@ -14,6 +14,18 @@ class SigningBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "profile"):
                 sphincs.keygen(bytes(sphincs.SEED_LEN), sphincs.STANDARD + 1)
 
+    def test_verify_input_checks_precede_hashing(self):
+        # As in the specification, a key, a message or a signature of another length is refused before any hash.
+        parts = (bytes(2 * sphincs.N), bytes(sphincs.MSG_LEN), bytes(sphincs.SIG))
+        with (
+            patch.object(sphincs, "keccak256", side_effect=AssertionError("unexpected hash")),
+            patch.object(sphincs, "shake256", side_effect=AssertionError("unexpected hash")),
+        ):
+            for i, part in enumerate(parts):
+                for wrong in (b"", part[:-1], part + b"\x00"):
+                    with self.subTest(part=i, length=len(wrong)):
+                        self.assertFalse(sphincs.verify(*parts[:i], wrong, *parts[i + 1:]))
+
     def test_wrong_message_length_returns_none(self):
         with patch.object(sphincs, "keccak256", side_effect=AssertionError("unexpected hash")):
             for size in (sphincs.MSG_LEN - 1, sphincs.MSG_LEN + 1):
