@@ -21,7 +21,8 @@ same name in `sphincs.py`, which runs on the hashes of `hashlib` and pycryptodom
 * one layer of a signature, and a whole signature;
 * at the two profiles, what runs without a key: the first read of key generation, and the search and the top path
   of `sphincs.sign`;
-* messages, keys and signatures of other lengths, which both refuse.
+* messages, keys and signatures of other lengths, which both refuse, and a message of another length with a
+  signature of it.
 
 The calls of the permutation are counted and held to `scripts/scheme.py`, the cost model.
 
@@ -968,6 +969,44 @@ def verifyLengths (oracle : Oracle) : Property IO := propertyM do
     | .error _ => failWith "the specification hashes parts of these lengths"
     (← oracle.ask ["verify", hex pk, hex m, hex sig]) === "false"
 
+/-- A message of another length, with a signature that `sphincs.sign` makes of it when `MSG_LEN` is its length for
+the call, as a signer without the check would: `sphincs.verify` answers as the specification, which refuses it
+before any call of the permutation.
+
+`a part of another length is refused before any call` gives the verifiers no signature of the message, so a
+`sphincs.verify` that does not check the length of the message refuses there too, at the root.  Here the oracle
+checks that `sphincs.verify` takes the signature when `MSG_LEN` is the message's length: it is a signature in all
+but the length.  The key keeps 16 top leaves or more, so that the search of a randomizer is short. -/
+def verifyMessageLengths (oracle : Oracle) : Property IO := propertyM do
+  let seed ← forAll (Gen.integral (.constant 0 3))
+  let b ← forAll (Gen.nat (.constant 4 6))
+  let length ← forAll (Gen.frequency [
+    (2, pure 0),
+    (3, Gen.element [MSG_LEN - 1, MSG_LEN + 1]),
+    (3, Gen.nat (.constant 1 (MSG_LEN - 2))),
+    (3, Gen.nat (.constant (MSG_LEN + 2) 80))])
+  let m ← forAllWith hex (genBytesN length)
+  pure do
+    cover 8 "the message is empty" (length = 0)
+    cover 12 "one byte short or long" (length + 1 = MSG_LEN || length = MSG_LEN + 1)
+    cover 12 "shorter than that" (0 < length && length + 1 < MSG_LEN)
+    cover 12 "longer than that" (length > MSG_LEN + 1)
+    let answer ← oracle.ask ["signanylength", hex (List.replicate 32 seed), toString b, hex m]
+    let (pk, sig, atItsLength, asItStands) ← match answer.splitOn "\t" with
+      | [pk, sig, atItsLength, asItStands] =>
+        match unhex? pk, unhex? sig with
+        | some pk, some sig => pure (pk, sig, atItsLength, asItStands)
+        | _, _ => failWith s!"the oracle answered {answer.take 200}"
+      | _ => failWith s!"the oracle answered {answer.take 200}"
+    annotate s!"a signature of {sig.length} bytes, which sphincs.verify at a MSG_LEN of {length} answers {atItsLength}"
+    match runToFirstCall (verify pk m sig) with
+    | .ok accepted =>
+      accepted === false
+      asItStands === toString accepted
+    | .error _ => failWith s!"the specification hashes a message of {length} bytes"
+    -- What makes the case: the signature is one of the message at its length.
+    atItsLength === "true"
+
 end SpecProperty
 
 open SpecProperty in
@@ -1044,6 +1083,8 @@ def main (args : List String) : IO UInt32 := do
       (((verified oracle model).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 4),
     ("a part of another length is refused before any call",
       (((verifyLengths oracle).withTests cases).withCoverFrom long).withShrinks 100),
+    ("a signature of a message of another length is refused by both verifiers",
+      (((verifyMessageLengths oracle).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 20),
     ("the known answers of formal/Tests/Spec.lean are those of sphincs.py", (leanVectors oracle).withTests 1),
     ("a whole signature is the Python signer's, at the cost of the model",
       ((wholeSignature oracle model).withTests (few 50)).withShrinks 0)] select

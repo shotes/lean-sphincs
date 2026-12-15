@@ -41,6 +41,9 @@
 #     signlength <P> <prf> <root> <m>               `refused` or `signed`: `sphincs.sign` on a message of any length.
 #                                                   It refuses with `None`.
 #     signnumbered <P> <prf> <root> <b> <m>         A signature of a key whose top nodes are numbered.
+#     signanylength <S> <b> <m>                     `<pk> <sig> <at its length> <as it stands>`: `sphincs.sign` with
+#                                                   `MSG_LEN` the length of `m`, then `sphincs.verify` on it with
+#                                                   that `MSG_LEN`, and as it stands, `true` or `false` each.
 #     verify <pk> <m> <sig>
 #     model                                         The numbers of scripts/scheme.py, `name=value` each.
 #     keygencost <b>                                `<permutations> <hash calls>` of scripts/scheme.py.
@@ -212,6 +215,22 @@ def sign_length(P, prf, root, m):
     return "refused" if sig is None else "signed"
 
 
+def sign_any_length(S, b, m):
+    """A signature of a message of any length, which `sphincs.sign` makes when `MSG_LEN` is the length of the message
+    for the call, as a signer without the check would; and whether `sphincs.verify` takes it with that `MSG_LEN`,
+    and as it stands."""
+    pk, sk = key(S, b)
+    saved = sphincs.MSG_LEN
+    sphincs.MSG_LEN = len(m)
+    try:
+        sig = sphincs.sign(sk, m)
+        at_its_length = sphincs.verify(pk, m, sig)
+    finally:
+        sphincs.MSG_LEN = saved
+    as_it_stands = sphincs.verify(pk, m, sig)
+    return "\t".join([tohex(pk), tohex(sig), str(at_its_length).lower(), str(as_it_stands).lower()])
+
+
 class Derived(Exception):
     """Key generation reached its first one-time key."""
 
@@ -371,6 +390,8 @@ def answer(words):
             return tohex(signed_randomizer(unhex(P), unhex(prf), unhex(root), int(b), unhex(m), first))
         case ["signnumbered", P, prf, root, b, m]:
             return tohex(sign_numbered(unhex(P), unhex(prf), unhex(root), int(b), unhex(m)))
+        case ["signanylength", S, b, m]:
+            return sign_any_length(unhex(S), int(b), unhex(m))
         case ["signlength", P, prf, root, m]:
             return sign_length(unhex(P), unhex(prf), unhex(root), unhex(m))
         case ["derive", S, b]:
