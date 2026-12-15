@@ -2,6 +2,8 @@
 
 Driver `Property/Evm.lean`, with `Property/Evm/Call.lean` and `Property/Evm/Game.lean`; oracles `oracle/evm.py` and `oracle/signer.py`.
 
+This file was written before pull request #90, at the sizes of then; the drivers and the seeded faults at `34833cf` are in [34833cf.md](34833cf.md).
+
     (cd evm && forge build)
     cd tests/property
     lake exe evm-property 300

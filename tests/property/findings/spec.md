@@ -2,6 +2,8 @@
 
 Drivers `Property/Spec.lean`, `Property/Hash.lean` and `Property/Slow.lean`; oracles `oracle/spec.py`, `oracle/hash.py`, `oracle/fips202.py`.
 
+This file was written before pull request #90, at the sizes of then; the drivers and the seeded faults at `34833cf` are in [34833cf.md](34833cf.md).
+
     cd tests/property
     lake exe hash-property 300
     lake exe spec-property 200

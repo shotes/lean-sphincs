@@ -69,7 +69,7 @@ def standardProfile (oracle : Oracle) (model : String → Nat) : Property IO := 
     calls.other === 0
 
 /-- The complete automated signature agrees with the specification. The
-key has numbered top nodes, so making it does not build 2^18 one-time keys. -/
+key has numbered top nodes, so making it does not build 2^20 one-time keys. -/
 def automatedSignature (oracle : Oracle) : Property IO := propertyM do
   let P ← forAllWith hex (genBytesN N)
   let prf ← forAllWith hex (genBytesN 32)

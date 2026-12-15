@@ -144,9 +144,10 @@ ADDRESS_TYPES = ["CHAIN", "WOTS_PK", "TREE", "FORS_TREE", "FORS_ROOTS", "WOTS_PR
 
 def parameters():
     """The constants of sphincs.py that Scheme/Spec.lean defines too, as they stand at the call."""
-    numbers_ = [(name, getattr(sphincs, name)) for name in ["N", "K", "A", "V", "W", "T", "MSG_LEN", "SIG", "ATTEMPTS"]]
-    return (numbers_ + [("LAYERS", numbers(sphincs.LAYERS)), ("STANDARD", sphincs.STANDARD),
-            ("AUTOMATED", sphincs.AUTOMATED)] + [(name, tohex(getattr(sphincs, name))) for name in ["TAG", "CONTEXT", "FRAME"]]
+    sizes = ["N", "K", "A", "V", "W", "T", "MSG_LEN", "SIG", "ATTEMPTS"]
+    profiles = [("LAYERS", numbers(sphincs.LAYERS)), ("STANDARD", sphincs.STANDARD), ("AUTOMATED", sphincs.AUTOMATED)]
+    strings_ = [(name, tohex(getattr(sphincs, name))) for name in ["TAG", "CONTEXT", "FRAME"]]
+    return ([(name, getattr(sphincs, name)) for name in sizes] + profiles + strings_
             + [(name, getattr(sphincs, name)) for name in ADDRESS_TYPES])
 
 

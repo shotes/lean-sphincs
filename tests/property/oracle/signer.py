@@ -7,7 +7,7 @@
 #
 # With an offset it keeps the 2^b top leaves from `offset * 2^b` on, under siblings that are any bytes, as the
 # single-leaf keys of evm/gen.py do: a verifier cannot tell which leaves a signer kept, so these keys reach every
-# top leaf without a key generation of 2^18 leaves.  Its signer is `sphincs.sign` with the kept leaves moved.
+# top leaf without a key generation of 2^20 leaves.  Its signer is `sphincs.sign` with the kept leaves moved.
 
 import common
 from common import sphincs

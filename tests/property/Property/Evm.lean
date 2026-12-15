@@ -11,9 +11,9 @@ Here the compiled verifier runs in the Python execution specs (`oracle/evm.py`),
 * signatures of keys that reach every top leaf, at the least counter and at others;
 * signatures changed in one field, signed at a digit sum next to the target, or made for another root;
 * call data in the encoding of `abi.encodeCall`, and in others that the ABI decodes to the same arguments;
-* calls that no signer and no encoder makes: bytes that must be zero set in more than one place, a counter of
-  `2^16` or more, an offset of 256 or more, a selector one bit away, a call with value, and a code in the place of
-  a hash.
+* calls that no signer and no encoder makes: bytes that must be zero set in more than one place, or one bit of
+  them alone, a counter of `2^16` or more, an offset of 256 or more, a selector one bit away, a call with value,
+  and a code in the place of a hash.
 
 The inputs of every KECCAK256 that the verifier runs are compared with the Keccak-256 inputs of `Spec.verify`,
 so a byte that the verifier hashes and the specification does not is seen even when both refuse.
@@ -176,7 +176,7 @@ def refusedWithinGasBound (oracle : Oracle) (selector : List UInt8) (bound : Nat
     ensure (result.gas + callOverhead ≤ bound)
       s!"the call uses {result.gas + callOverhead} gas, and the bound is {bound}"
 
-/-- Such a call runs no more hashes than the 812 of a verification.  At `1758c48` it ran more: the same finding. -/
+/-- Such a call runs no more hashes than the 900 of a verification.  At `1758c48` it ran more: the same finding. -/
 def refusedWithinHashCount (oracle : Oracle) (selector : List UInt8) : Property IO := propertyM do
   let key ← forAll genKey
   let m ← forAllWith hex genMessage
@@ -265,8 +265,9 @@ def callWithValue (oracle : Oracle) (calldata : List UInt8) (value : Nat) : Test
     | _, _, _ => failWith s!"the oracle answered {answer.take 200}"
   | _ => failWith s!"the oracle answered {answer.take 200}"
 
-/-- Bytes that must be zero, set in more than one place: among the `32 - N` after `P`, as many after the root, and the
-`32 - mTail` after the end of `m`.  An edit is a distance from the first of those bytes, and a value that is not zero. -/
+/-- Bytes that must be zero, set in more than one place: among the `32 - N` after `P`, as many after the root, and
+the `32 - mTail` after the end of `m`.  An edit is a distance from the first of those bytes, and a value that is not
+zero. -/
 inductive Dirty where
   /-- The same bytes after `P` and after the end of `m`, at the same distances.  The verifier shifts both words to
   their first such byte and refuses when either is not zero: with an exclusive or in the place of its `or`, these
@@ -330,6 +331,46 @@ def dirtyBytes (oracle : Oracle) (selector : List UInt8) (bound : Option Nat) : 
       ensure (result.inputs == leanInputs)
         s!"the verifier hashes other inputs than the specification: its {result.inputs.length} against \
           {leanInputs.length}"
+
+/-- The bits that must be zero, each set alone in a signature of the key: in each of `P`, the root and `m1`, the
+first after the part, the last of the word, and one drawn at random.  Each call is refused.
+
+The verifier refuses those bits of `P` and `m1` by one shift of each word, `shl(160, P)` and `shl(64, m1)`, at the
+end.  A shift one bit too long leaves out the first of them, and only a call that sets that bit alone shows it: the
+fourth property and `bytes that must be zero, set in more than one place` set whole bytes of any value, and set the
+first byte after `P` to `0x80` alone about once in 3,000.  The Foundry test flips each of these bits. -/
+def oneBitAfter (oracle : Oracle) (selector : List UInt8) (bound : Option Nat) : Property IO := propertyM do
+  let key ← forAll genKey
+  let m ← forAllWith hex genMessage
+  let afterP ← forAll (Gen.nat (.constant 0 (8 * (32 - N) - 1)))
+  let afterRoot ← forAll (Gen.nat (.constant 0 (8 * (32 - N) - 1)))
+  let afterM ← forAll (Gen.nat (.constant 0 (8 * (32 - mTail) - 1)))
+  pure do
+    -- A bit is counted from the high bit of the first byte after the part.
+    let fields := [("P", 4 + N, 32 - N, afterP), ("the root", 36 + N, 32 - N, afterRoot),
+      ("m", 100 + mTail, 32 - mTail, afterM)]
+    let edge (bytes bit : Nat) : Bool := bit < 8 || bit ≥ 8 * (bytes - 1)
+    cover 20 "a bit drawn in the first or the last byte of its word"
+      (fields.any fun (_, _, bytes, bit) => edge bytes bit)
+    let (pk, sig) ← askTriple oracle ["sign", key.name, hex m]
+    let (lean, calls) := runLogged (verify pk m sig)
+    lean === true
+    let leanInputs ← hashInputs calls
+    let calldata := encode selector ⟨pk, m, sig⟩ .canonical
+    for (name, first, bytes, drawn) in fields do
+      for bit in [0, 8 * bytes - 1, drawn] do
+        let set := calldata.modify (first + bit / 8) (· ^^^ ((128 : Nat) >>> (bit % 8)).toUInt8)
+        let result ← callVerifier oracle set
+        ensure (result.status == "ok" && result.output == word 0)
+          s!"with bit {bit} after {name} set the verifier gives {result.status} {hex result.output}"
+        -- As in `bytes that must be zero, set in more than one place`, the hashes are held to the generated
+        -- verifier alone.
+        if let some bound := bound then
+          ensure (result.gas + callOverhead ≤ bound)
+            s!"the call uses {result.gas + callOverhead} gas, and the bound is {bound}"
+          ensure (result.inputs == leanInputs)
+            s!"with bit {bit} after {name} set the verifier hashes other inputs than the specification: its \
+              {result.inputs.length} against {leanInputs.length}"
 
 /-- Where the search of a counter starts: at `2^16` or more, and far enough below `2^32` to find one. -/
 def genHighStart : Gen Nat :=
@@ -457,7 +498,7 @@ def genVerifierCode : Gen (List UInt8) := do
 /-- The digit sum of the verifier itself.  `digitSum` above runs the Python twin of the Yul that `evm/gen.py`
 writes, and no signature has a sum far from the target.  Here the oracle gives the verifier a code in the place
 of the encoding hash of the bottom layer: it goes on to the chains when the digits sum to the target, and else
-refuses there, after 179 hashes and at the gas that `evm/gas.json` records for a refusal at that layer. -/
+refuses there, after 190 hashes and at the gas that `evm/gas.json` records for a refusal at that layer. -/
 def verifierDigitSum (oracle : Oracle) (calldata : List UInt8) (refusedGas : Option Nat) : Property IO :=
   propertyM do
   let code ← forAllWith hex genVerifierCode
@@ -544,6 +585,8 @@ def main (args : List String) : IO UInt32 := do
         (((answersAsSpec oracle selector none).withTests cases).withCoverFrom long).withShrinks slow),
       ("bytes that must be zero, set in more than one place, are refused",
         (((dirtyBytes oracle selector none).withTests quarter).withCoverFrom (quarterOf long)).withShrinks slow),
+      ("each bit that must be zero, set alone, is refused",
+        (((oneBitAfter oracle selector none).withTests quarter).withCoverFrom (quarterOf long)).withShrinks slow),
       ("a signature at a counter of 2^16 or more is accepted",
         (((highCounter oracle selector none).withTests quarter).withCoverFrom (quarterOf long)).withShrinks slow),
       ("a signature at an offset of 256 or more is accepted",
@@ -567,6 +610,8 @@ def main (args : List String) : IO UInt32 := do
       (((answersAsSpec oracle selector (some bound)).withTests cases).withCoverFrom long).withShrinks slow),
     ("bytes that must be zero, set in more than one place, are refused",
       (((dirtyBytes oracle selector (some bound)).withTests quarter).withCoverFrom (quarterOf long)).withShrinks slow),
+    ("each bit that must be zero, set alone, is refused",
+      (((oneBitAfter oracle selector (some bound)).withTests quarter).withCoverFrom (quarterOf long)).withShrinks slow),
     ("a signature at a counter of 2^16 or more is accepted",
       (((highCounter oracle selector (some bound)).withTests quarter).withCoverFrom (quarterOf long)).withShrinks slow),
     ("a signature at an offset of 256 or more is accepted",
