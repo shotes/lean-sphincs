@@ -193,26 +193,24 @@ def gen():
     # ---------------------------------------------------------------- a path: levels 1..height
     REP = sum(1 << (15 * j) for j in range(10))         # s * REP: bit j of s at bit 16 j, no carries (s < 2^15)
     ONES = lanes16([1] * 10)
-    X3E, X14 = lanes16([STEP] * 10), lanes16([N] * 10)
+    SIDES = lanes16([PL << 8 | STEP] * 10)
 
     def lane_words(s, tag):
-        """From the index bits `s` (on top, at most 10, consumed): `B<tag>` (where the value goes, 0x2a or 0x3e by
-        the bit) and `D<tag>` (where the sibling goes), lane j for bit j."""
+        """From the index bits `s` (on top, consumed; lanes from its 10 low bits): `L<tag>`, whose 16-bit lane j
+        holds, for bit j, where the value goes (high byte: 0x2a for 0, 0x3e for 1) and where the sibling goes (low
+        byte: 0x3e for 0, 0x2a for 1)."""
         a.push(REP)
         a.op("MUL")
         a.push(ONES)
         a.op("AND")
-        a.push(N)
+        a.push(N << 8 | N)
         a.op("MUL")
-        a.push(X3E)
-        a.op("XOR", "D" + tag)                  # bit 0: the value on the left, the sibling at 0x3e
-        a.push(X14)
-        a.dup("D" + tag)
-        a.op("XOR", "B" + tag)
+        a.push(SIDES)
+        a.op("XOR", "L" + tag)
 
     def level(z, cd, tag, j, section):
         """Hash the node at height z: the value `h` (on top) and its sibling at calldata `cd`. `U` is the index
-        << 192; `B<tag>`, `D<tag>` hold the bit of this level in lane j."""
+        << 192; `L<tag>` holds the bit of this level in lane j."""
         assert a.stack[-1] == "h"
         a.mark(section + " level address")
         a.dup("U")
@@ -223,14 +221,14 @@ def gen():
         a.push(HW)
         a.op("MSTORE")                          # height and index; the tail of the word falls on the payload
         a.mark(section + " level value")
-        a.dup("B" + tag)
-        a.push(lane_byte(j))
+        a.dup("L" + tag)
+        a.push(lane_byte(j) - 1)
         a.op("BYTE")
         a.op("MSTORE")                          # the value (32 bytes: on the left its tail is overwritten next)
         a.mark(section + " level sibling")
         a.push(N)
         a.push(cd)
-        a.dup("D" + tag)
+        a.dup("L" + tag)
         a.push(lane_byte(j))
         a.op("BYTE")
         a.op("CALLDATACOPY")                    # the sibling, 20 bytes exactly
@@ -275,8 +273,7 @@ def gen():
         a.mark("fors tree end")
         a.push(ENDS + N * c)
         a.op("MSTORE")
-        a.drop("B")
-        a.drop("D")
+        a.drop("L")
         a.drop("U")
     a.mark("fors roots hash")
     a.push(PL + N * K)
@@ -287,6 +284,21 @@ def gen():
     M16 = lanes16([0xFF] * 10)
     MH = int.from_bytes(b"\xf0" * 20 + bytes(12), "big")
     B4 = int.from_bytes(bytes([LADDER]) * 20 + bytes(12), "big")
+
+    def model(digits):
+        """The emitted code's digit sum and jump targets, over 256-bit words."""
+        word = (1 << 256) - 1
+        hi, lo = digits & MH, ((digits << 4) & word) & MH
+        z = (hi >> 100) + (lo >> 100)
+        total = ((z + (z >> 8)) & M16) % 0xFFFF
+        his, los = (hi | B4).to_bytes(32, "big"), (lo | B4).to_bytes(32, "big")
+        return total, [(his if i % 2 == 0 else los)[i // 2] for i in range(V)]
+
+    sys.path.insert(0, os.path.join(HERE, ".."))
+    import gen as reference                     # gen.py's edge patterns of a code, the ones its test uses
+    for x in reference.digit_patterns():
+        digits = [(x >> (252 - 4 * i)) & 15 for i in range(V)]
+        assert model(x) == (sum(digits), [16 * d + LADDER for d in digits]), hex(x)
     at = N + K * (A + 1) * N
     for layer, height in enumerate(LAYERS):
         # stack: d0, tail, tree, leaf, lay, W (any order), M on top
@@ -334,7 +346,7 @@ def gen():
         a.dup("LO")
         a.push(100)
         a.op("SHR")
-        a.op("ADD", "z")
+        a.op("ADD", "z")                        # (HI + LO would carry out of the word at the top byte)
         a.dup("z")
         a.push(8)
         a.op("SHR")
@@ -411,7 +423,7 @@ def gen():
         for z in range(1, height + 1):
             level(z, SIG + at + N * (z - 1), tags[(z - 1) // 10], (z - 1) % 10, "path")
         a.mark("layer transition")
-        for name in ["U"] + [x + tag for tag in tags for x in "BD"]:
+        for name in ["U"] + ["L" + tag for tag in tags]:
             a.discard(name)
         at += N * height
         # the next layer: its tree and leaf from this tree
