@@ -27,14 +27,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "scripts")]
 
 from asm import Asm  # noqa: E402
+import sphincs  # noqa: E402
 
-# The parameters, as evm/sphincs.py has them.
-N, LAYERS, K, A, V, W, T, MSG_LEN = 20, (5, 5, 20), 17, 10, 40, 16, 375, 40
-SIG_LEN = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
-assert SIG_LEN == 6772
-CHAIN, WOTS_PK, TREE, FORS_TREE, FORS_ROOTS, ENCODING = 0, 1, 2, 3, 4, 7
-FRAME = b"\x00\x12" + b"leanSPHINCS:160-v1"
-SELECTOR = 0xF2FD7E98           # verify(bytes32,bytes32,bytes32,bytes32,bytes)
+# The parameters are evm/sphincs.py's.
+N, LAYERS, K, A, V, W, T, MSG_LEN = (sphincs.N, sphincs.LAYERS, sphincs.K, sphincs.A, sphincs.V, sphincs.W, sphincs.T,
+                                     sphincs.MSG_LEN)
+SIG_LEN = sphincs.SIG
+CHAIN, WOTS_PK, TREE, FORS_TREE, FORS_ROOTS, ENCODING = (sphincs.CHAIN, sphincs.WOTS_PK, sphincs.TREE, sphincs.FORS_TREE,
+                                                         sphincs.FORS_ROOTS, sphincs.ENCODING)
+FRAME = sphincs.FRAME
+SELECTOR = int.from_bytes(sphincs.keccak256(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], "big")
+# What the code below takes for granted: the digest's layout (gen.py's: 22 bytes of FORS indices, the bottom tree in
+# bytes 22 to 25, its leaf in byte 26), a top tree of index 0, paths of at most 2 lane words (20 levels), chains
+# and steps of a byte, a FORS index of at most 15 bits, digits of 4 bits whose 40 targets fit in a byte.
+assert (N, K, A, V, W, MSG_LEN) == (20, 17, 10, 40, 16, 40) and len(LAYERS) == 3 and sum(LAYERS) == 30
+assert (K * A + 7) // 8 == 22 and LAYERS[0] == 5 and sum(LAYERS[1:]) == 25 and max(LAYERS) <= 20
+assert SIG_LEN == 6772 and CHAIN == 0 and SELECTOR == 0xF2FD7E98
 
 SIG = 0xC4                      # the signature in canonical calldata: selector, 4 words, offset, length
 CANONICAL_SIZE = SIG + SIG_LEN  # the least calldata the ABI decoder takes with the offset 0xa0 and this length
