@@ -593,4 +593,9 @@ if __name__ == "__main__":
     out = os.path.join(HERE, "LeanSphincsAsm.bin")
     open(out, "wb").write(code)
     json.dump(a.marks, open(os.path.join(HERE, "LeanSphincsAsm.marks.json"), "w"))
+    # the initcode: copy the runtime after it to memory 0 and return it
+    # PUSH2 len, DUP1, PUSH1 10, PUSH0, CODECOPY (to 0, from 10, len bytes), PUSH0, RETURN (from 0, len bytes)
+    head = bytes([0x61]) + len(code).to_bytes(2, "big") + bytes([0x80, 0x60, 10, 0x5F, 0x39, 0x5F, 0xF3])
+    assert len(head) == 10
+    open(os.path.join(HERE, "LeanSphincsAsm.init.bin"), "wb").write(head + code)
     print("runtime bytes", len(code), "->", out)
