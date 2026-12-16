@@ -13,6 +13,15 @@ adversary wins and a count for each kind of work of the run (`QueryKind`). A cou
 of kinds: the work of a run in that mode is the sum of its counts of these kinds. Security in a mode,
 up to `maxSignings` signatures, bounds for every adversary the probability that it wins with work at
 most `q` in that mode and with at most `maxSignings` signing requests for the user of the forgery.
+
+## External dependencies
+
+Besides the definitions of `Model/`, this module depends on:
+- **VCVio**: `OracleComp`, `ProbComp`, `QueryImpl`, `simulateQ`, `OracleSpec.QueryLog`, and the
+  output distribution of an `OracleComp`.
+- **PolyFun** (through VCVio): the probability of an event, `Pr{…}[…]` (`prEvent`), and
+  `Fin.mOfFn`.
+- **Mathlib**: `ENNReal`, `Finset`, `Finset.sum`, `Pi.single`.
 -/
 
 @[expose] public section

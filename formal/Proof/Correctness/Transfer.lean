@@ -1,5 +1,6 @@
 module
 
+public import Proof.Transfer.BudgetsOnPaths
 public import Model.Correctness
 public import Proof.Correctness.Signer
 public import Proof.Signing.Transfer
@@ -196,7 +197,7 @@ game rejects with probability at most `n * δ + n² / 2^509`, `n` the adversary'
 generation and one signature. -/
 theorem rpmScheme_correct (δ : ℝ≥0∞) (hland : landFail ^ 2 ^ 31 ≤ δ)
     (henc : encodeFail ^ 2 ^ 32 ≤ δ) :
-    Correct rpmScheme fun q ↦ ((q + (keygenCost + signCost) : ℕ) : ℝ≥0∞) * δ +
+    CorrectOnPaths rpmScheme fun q ↦ ((q + (keygenCost + signCost) : ℕ) : ℝ≥0∞) * δ +
       (((q + (keygenCost + signCost) : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 509 := by
   intro q _ A hA
   refine le_trans ?_ (prEvent_failGame_le δ hland henc (fun _ ↦ simulateQ embedImpl A) _
@@ -217,7 +218,7 @@ theorem rpmScheme_correct (δ : ℝ≥0∞) (hland : landFail ^ 2 ^ 31 ≤ δ)
     rw [pure_bind]
     erw [h2]
     rw [pure_bind]
-  simp only [correctnessGame, simulateQ_bind, simulateQ_rpm_keygen, simulateQ_rpm_sign, pure_bind,
+  simp only [plainCorrectnessGame, simulateQ_bind, simulateQ_rpm_keygen, simulateQ_rpm_sign, pure_bind,
     hR]
   refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun f ↦ ?_
   rcases hs : @Seeded.sign _ Id _ (idHash (keccakOf σ)) (idShake (shakeOf σ))

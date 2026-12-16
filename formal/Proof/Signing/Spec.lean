@@ -1,12 +1,14 @@
 module
 
+public import Proof.Transfer.BudgetsInEvent
 public import Proof.Adaptive.Final
 
 @[expose] public section
 
 /-! The signing bound of the scheme of `Scheme/Spec.lean` for the two profiles: the certificate of
 each key over `limit + 1` signatures (`certificateN_standard`, `certificateN_automated`) with the
-assembly `Spec.signsWithin_of_certificateN`. -/
+assembly `Spec.signsWithin_of_certificateN`, with the budgets moved into the event
+(`Transfer.signsWithin_of_onPaths`). -/
 
 namespace leanSphincs.Signing
 
@@ -20,7 +22,8 @@ theorem specScheme_signsWithin_standard :
   obtain ⟨z, Mg, Mc, hz, hzt, hg, hg1, hc, hc1, hmain⟩ := certificateN_standard
   have h := Spec.signsWithin_of_certificateN .standard 278_050 hz hzt ?_ hg1 ?_ hc1 ?_
     (by decide +kernel)
-  · rwa [show Spec.signFixed + 278_050 = 355_857 from by decide] at h
+  · rw [show Spec.signFixed + 278_050 = 355_857 from by decide] at h
+    exact Transfer.signsWithin_of_onPaths _ h
   all_goals
     have hland : (letI := Spec.Profile.standard.params; landFail) = 1 - ((2 : ℝ≥0∞) ^ 10)⁻¹ := rfl
     have henc : (letI := Spec.Profile.standard.params; encodeFail) = rejectShare := by
@@ -39,7 +42,8 @@ theorem specScheme_signsWithin_automated :
   obtain ⟨z, Mg, Mc, hz, hzt, hg, hg1, hc, hc1, hmain⟩ := certificateN_automated
   have h := Spec.signsWithin_of_certificateN .automated 288_097 hz hzt ?_ hg1 ?_ hc1 ?_
     (by decide +kernel)
-  · rwa [show Spec.signFixed + 288_097 = 365_904 from by decide] at h
+  · rw [show Spec.signFixed + 288_097 = 365_904 from by decide] at h
+    exact Transfer.signsWithin_of_onPaths _ h
   all_goals
     have hland : (letI := Spec.Profile.automated.params; landFail) = 1 - ((2 : ℝ≥0∞) ^ 0)⁻¹ := rfl
     have henc : (letI := Spec.Profile.automated.params; encodeFail) = rejectShare := by

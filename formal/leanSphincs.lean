@@ -754,6 +754,8 @@ public import Proof.Spec.Tries
 public import Proof.Spec.Twin
 public import Proof.Spec.VerifyAccept
 public import Proof.Transfer.AdvBudget
+public import Proof.Transfer.BudgetsInEvent
+public import Proof.Transfer.BudgetsOnPaths
 public import Proof.Transfer.CostCombinators
 public import Proof.Transfer.CountingModes
 public import Proof.Transfer.Defs

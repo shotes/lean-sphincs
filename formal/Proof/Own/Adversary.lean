@@ -31,7 +31,7 @@ def worldCost : OracleWorld.Domain → ℕ
 
 /-- A world computation in the adversary's interface makes the same hash queries. -/
 theorem ownBound_liftWorld {α : Type} {x : OracleComp OracleWorld α} {n : ℕ}
-    (h : Model.QueryCostAtMost x worldCost n) : OwnBound (liftWorld x) n := by
+    (h : Transfer.QueryCostAtMost x worldCost n) : OwnBound (liftWorld x) n := by
   unfold OwnBound liftWorld
   refine isWeightBound_simulateQ liftWorldImpl worldCost ownCost (fun t => ?_) h
   rcases t with t | t <;> exact isWeightBound_query ownCost _
@@ -39,8 +39,8 @@ theorem ownBound_liftWorld {α : Type} {x : OracleComp OracleWorld α} {n : ℕ}
 /-! ### Absorbing the SHAKE256 queries -/
 
 theorem privateShake_cost (input : HashInput) (st : QueryCache ShakeSpec) :
-    Model.QueryCostAtMost ((privateShake input).run st) worldCost 0 := by
-  change Model.QueryCostAtMost (match st input with
+    Transfer.QueryCostAtMost ((privateShake input).run st) worldCost 0 := by
+  change Transfer.QueryCostAtMost (match st input with
     | some answer => pure (answer, st)
     | none => (fun answer => (answer, st.cacheQuery input answer)) <$>
         (liftM ($ᵗ ShakeOutput : ProbComp ShakeOutput) : OracleComp OracleWorld ShakeOutput)) worldCost 0
@@ -116,8 +116,8 @@ theorem internalImpl_ownBound (t : AdvSpec.Domain) (cache : QueryCache HashSpec)
     · change OwnBound ((fun answer => (answer, cache)) <$>
         (liftM (AdvSpec.query (.inl (.inr input))) : OracleComp AdvSpec _)) 1
       exact isWeightBound_map _ (isWeightBound_query ownCost (.inl (.inr input)))
-    · refine Model.QueryCostAtMost.mono ?_ (Nat.zero_le 1)
-      change Model.QueryCostAtMost (match cache input with
+    · refine Transfer.QueryCostAtMost.mono ?_ (Nat.zero_le 1)
+      change Transfer.QueryCostAtMost (match cache input with
         | some answer => pure (answer, cache)
         | none => (fun answer => (answer, cache.cacheQuery input answer)) <$>
             liftWorld (liftM ($ᵗ HashOutput : ProbComp HashOutput) : OracleComp OracleWorld HashOutput))

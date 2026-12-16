@@ -293,7 +293,11 @@ theorem seedRecoveryAdvantage_le_plain [DecidableEq PK]
       Pr{let r ← runWithRandomPermutation (oneKeySeedGame scheme (oneKeySeedAdversary adversary))}[
         r.1 = true ∧ r.2 .direct + r.2 .signer + r.2 .verifier ≤ q] := by
     rw [seedRecoveryAdvantage, seedRecoveryGame_eq_oneKey]
-    exact prEvent_congr_of_support _ _ _ fun r _ ↦ by rw [hsum r]
+    exact prEvent_congr_of_support _ _ _ fun r _ ↦ by
+      obtain ⟨recovered, counts⟩ := r
+      have h := hsum (recovered, counts)
+      dsimp only at h ⊢
+      rw [h]
   refine ⟨fun hKq ↦ ?_, fun hKq ↦ ?_⟩
   · rw [hadv]
     refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦

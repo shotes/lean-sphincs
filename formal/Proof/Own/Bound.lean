@@ -22,7 +22,7 @@ def ownCost : (OracleWorld + SigningSpec).Domain → ℕ
 
 /-- `M` itself makes at most `a` hash queries on every path. -/
 def OwnBound {α : Type} (M : OracleComp (OracleWorld + SigningSpec) α) (a : ℕ) : Prop :=
-  Model.QueryCostAtMost M ownCost a
+  Transfer.QueryCostAtMost M ownCost a
 
 /-- The adversary itself makes at most `a` hash queries on every path, for every public key. -/
 def Adversary.OwnBound (adversary : Adversary) (a : ℕ) : Prop :=
@@ -30,7 +30,7 @@ def Adversary.OwnBound (adversary : Adversary) (a : ℕ) : Prop :=
 
 /-- A hash computation makes at most `n` queries on every path. -/
 def HashBound {α : Type} (computation : OracleComp HashSpec α) (n : ℕ) : Prop :=
-  Model.QueryCostAtMost computation (fun _ => 1) n
+  Transfer.QueryCostAtMost computation (fun _ => 1) n
 
 theorem ownBound_draw {α : Type} (draw : ℕ)
     (next : Fin (draw + 1) → OracleComp (OracleWorld + SigningSpec) α) (a : ℕ) :

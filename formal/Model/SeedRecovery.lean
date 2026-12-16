@@ -28,6 +28,14 @@ of proof-of-seed implementation.
 
 Compared to SUF-CMA (`Model/SufCma.lean`), which guarantees unforgeability only up to a fixed signing limit
 (a bound on `QueryKind.signTarget`), seed-recovery resistance also holds even without a fixed signing cap.
+
+## External dependencies
+
+Besides the definitions of `Model/`, this module depends on:
+- **VCVio**: `OracleComp`, `ProbComp`, `simulateQ`, `OracleSpec.QueryLog`, and the output
+  distribution of an `OracleComp`.
+- **PolyFun** (through VCVio): the probability of an event, `Pr{…}[…]` (`prEvent`).
+- **Mathlib**: `ENNReal`, `Finset`.
 -/
 
 @[expose] public section
@@ -77,8 +85,8 @@ noncomputable def seedRecoveryAdvantage [DecidableEq PublicKey]
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
     (countingMode : Finset QueryKind) (q : ℕ)
     (adversary : SeedAdversary Seed PublicKey Message Signature) : ℝ≥0∞ :=
-  Pr{let result ← runWithRandomPermutation (seedRecoveryGame scheme adversary)}[
-    result.1 = true ∧ result.2.work countingMode ≤ q]
+  Pr{let ⟨recovered, counts⟩ ← runWithRandomPermutation (seedRecoveryGame scheme adversary)}[
+    recovered = true ∧ counts.work countingMode ≤ q]
 
 /-- `securityBits` bits of seed-recovery resistance under chosen-message attacks in the counting
 mode `countingMode`, with no limit on signing requests: for every adversary and every `q ≥ 1`, the

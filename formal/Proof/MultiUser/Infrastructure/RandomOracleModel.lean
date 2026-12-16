@@ -5,8 +5,9 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 @[expose] public section
 
 /-!
-# The classical random-oracle model
+# The classical random-oracle model, a proof device
 
+Used only by the proofs: the headline theorems are in the random permutation model of `Model/`.
 All parties share one lazily sampled hash oracle. Each hash call costs one unit, including
 repeated inputs; private uniform sampling is free. Each experiment starts with an empty cache.
 -/

@@ -1,5 +1,6 @@
 module
 
+public import Proof.Transfer.QueryCost
 public import Model.Costs
 
 /-!
@@ -51,8 +52,8 @@ def StronglyUnforgeableOnPaths [DecidableEq Message] [DecidableEq Signature]
     (maxSignings slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
       OracleComp (RandomPermutationOracles + (Message →ₒ Option Signature)) (Message × Signature),
-    (∀ pk : PublicKey, QueryCostAtMost (adversary pk) ownCalls q) →
-    (∀ pk : PublicKey, QueryCostAtMost (adversary pk) signingRequests maxSignings) →
+    (∀ pk : PublicKey, Transfer.QueryCostAtMost (adversary pk) ownCalls q) →
+    (∀ pk : PublicKey, Transfer.QueryCostAtMost (adversary pk) signingRequests maxSignings) →
       Pr{let b ← runWithRandomPermutation (plainForgeryGame scheme adversary)}[b = true] ≤
         ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 

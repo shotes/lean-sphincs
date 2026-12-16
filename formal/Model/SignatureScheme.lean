@@ -7,6 +7,11 @@ public import Model.RandomPermutationModel
 
 The syntax of a signature scheme in the random permutation model: its algorithms are computations
 over the model's oracles (coins, `π` and `π⁻¹`).
+
+## External dependencies
+
+Besides the definitions of `Model/`, this module depends on:
+- **VCVio**: `OracleComp`, `ProbComp`.
 -/
 
 @[expose] public section

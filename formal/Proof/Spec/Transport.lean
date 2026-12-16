@@ -1,5 +1,6 @@
 module
 
+public import Proof.Transfer.BudgetsOnPaths
 public import Proof.Transfer.OnPaths
 public import Model.Correctness
 public import Proof.Spec.Eager
@@ -218,11 +219,11 @@ theorem Encoding.correct (e : Encoding old new)
       ∃ signature, r = some signature ∧
         (e.verifyOld σ pk (e.request m) signature = true →
           e.verifyNew σ (e.publicKey pk) m signature' = true))
-    {failure : ℕ → ℝ≥0∞} (h : Correct old failure) : Correct new failure := by
+    {failure : ℕ → ℝ≥0∞} (h : CorrectOnPaths old failure) : CorrectOnPaths new failure := by
   intro q hq A hA
   refine le_trans ?_ (h q hq ((fun x ↦ (e.seed x.1, e.request x.2)) <$> A) (isWeightBound_map _ hA))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
-  simp only [correctnessGame, simulateQ_bind, bind_map_left, e.keysOld_eq,
+  simp only [plainCorrectnessGame, simulateQ_bind, bind_map_left, e.keysOld_eq,
     e.keysNew_eq, e.signOld_eq, e.signNew_eq, pure_bind, e.sign_eq, e.publicKey_eq]
   refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun x ↦ ?_
   rcases hc : e.response (e.signOld σ (e.keysOld σ (e.seed x.1)).2 (e.request x.2))

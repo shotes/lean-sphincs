@@ -30,13 +30,13 @@ def verifierHashCalls : ℕ :=
 
 theorem HashBound.bind {α β : Type} {oa : OracleComp HashSpec α} {ob : α → OracleComp HashSpec β} {a b c : ℕ}
     (ha : HashBound oa a) (hb : ∀ x, HashBound (ob x) b) (hc : a + b ≤ c) : HashBound (oa >>= ob) c :=
-  (Model.QueryCostAtMost.bind ha hb).mono hc
+  (Transfer.QueryCostAtMost.bind ha hb).mono hc
 
 /-- The continuation is bounded on the values the first part can return. -/
 theorem HashBound.bind_of_support {α β : Type} {oa : OracleComp HashSpec α} {ob : α → OracleComp HashSpec β}
     {a b c : ℕ} (ha : HashBound oa a) (hb : ∀ x ∈ support oa, HashBound (ob x) b) (hc : a + b ≤ c) :
     HashBound (oa >>= ob) c :=
-  (Model.QueryCostAtMost.bind_of_support ha hb).mono hc
+  (Transfer.QueryCostAtMost.bind_of_support ha hb).mono hc
 
 theorem HashBound.oracleHash (input : HashInput) :
     HashBound (Concrete.oracleHash input : OracleComp HashSpec HashOutput) 1 := by

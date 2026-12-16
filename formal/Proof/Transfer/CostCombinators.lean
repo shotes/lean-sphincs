@@ -22,7 +22,7 @@ section Combinators
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {w : ι → ℕ}
 
-theorem _root_.leanSphincs.Model.QueryCostAtMost.bind_of_support {α β : Type} {oa : OracleComp spec α}
+theorem _root_.leanSphincs.Transfer.QueryCostAtMost.bind_of_support {α β : Type} {oa : OracleComp spec α}
     {ob : α → OracleComp spec β} {a b : ℕ} (ha : QueryCostAtMost oa w a)
     (hb : ∀ x ∈ support oa, QueryCostAtMost (ob x) w b) : QueryCostAtMost (oa >>= ob) w (a + b) := by
   induction oa using OracleComp.inductionOn generalizing a with
