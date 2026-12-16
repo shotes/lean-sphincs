@@ -33,6 +33,7 @@ class Asm:
         self.labels = {}
         self.pc = 0
         self.stack = []         # names, the top last
+        self.marks = []         # (pc, section), for the profile
 
     # ------------------------------------------------------------------ raw emission
 
@@ -72,6 +73,9 @@ class Asm:
         self._emit([OPS["JUMPDEST"]])
         if stack is not None:
             self.stack = list(stack)
+
+    def mark(self, section):
+        self.marks.append((self.pc, section))
 
     def at(self, pc):
         assert self.pc == pc, (self.pc, pc)
