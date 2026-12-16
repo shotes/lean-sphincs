@@ -191,7 +191,7 @@ def gen():
     a.op("MSTORE")
 
     # ---------------------------------------------------------------- a path: levels 1..height
-    REP = sum(1 << (15 * j) for j in range(10))         # s * REP: bit j of s at bit 16 j, no carries (s < 2^10)
+    REP = sum(1 << (15 * j) for j in range(10))         # s * REP: bit j of s at bit 16 j, no carries (s < 2^15)
     ONES = lanes16([1] * 10)
     X3E, X14 = lanes16([STEP] * 10), lanes16([N] * 10)
 
@@ -242,20 +242,20 @@ def gen():
     # ---------------------------------------------------------------- FORS
     for c in range(K):
         a.mark("fors tree setup")
+        # U = t << 192, t = c << 10 | s, s the bits 10 c to 10 c + 9 of the digest: one shift, one mask
+        a.push(((1 << A) - 1) << 192)
         a.dup("d0")
-        a.push(256 - A * (c + 1))
-        a.op("SHR")
+        shift = 256 - A * (c + 1) - 192
+        a.push(abs(shift))
+        a.op("SHR" if shift > 0 else "SHL")
+        a.op("AND")
         if c:
-            a.push((1 << A) - 1)
-            a.op("AND")
-        a.rename("s")
-        a.dup("s")
-        if c:
-            a.push(c << A)
+            a.push(c << (A + 192))
             a.op("OR")
+        a.rename("U")
+        a.dup("U")
         a.push(192)
-        a.op("SHL", "U")
-        a.bring("s")
+        a.op("SHR")                             # t: 15 bits, its lane words those of its 10 low bits
         lane_words(None, "")
         a.dup("U")
         a.push(HW)
