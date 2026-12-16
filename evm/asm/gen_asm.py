@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""A hand-scheduled EVM verifier of leanSPHINCS, emitted as runtime bytecode (no Solidity).
+
+    python3 evm/asm/gen_asm.py            writes evm/asm/LeanSphincsAsm.bin (runtime) and prints its size
+
+Same interface and answers as evm/src/LeanSphincs.sol: `verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1,
+bytes sig)`, false for a bad signature, a revert for calldata the ABI decoder refuses. What differs is the code:
+
+- the canonical encoding (the offset word 0xa0, the length 6772, the calldata long enough) runs with every calldata
+  offset a constant; any other encoding is decoded as Solidity decodes it and, if valid with length 6772, re-encoded
+  canonically and verified by a STATICCALL of the contract to itself;
+- a chain runs in one shared ladder of 15 steps of 16 bytes each, entered by a computed jump at the block of its
+  digit (the byte of a lane word, 16 x + 4, is the jump target), instead of a tree of comparisons;
+- a node of a Merkle path (FORS or hypertree) writes its height and index as one word at 0x22 (the tail of the
+  word lands on the payload, which is written next), the value at its side read from a lane word of the index bits,
+  and the sibling copied to the other side from a second lane word;
+- every loop is unrolled and every function inlined but the ladder.
+
+The memory layout is gen.py's: P at 0x00, the address at 0x14 (a word at 0x0a), the payload at 0x2a; the FORS
+roots, then the one-time keys' chain ends, at 0x8a (P at 0x60, the address word at 0x6a)."""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "scripts")]
+
+from asm import Asm  # noqa: E402
+
+# The parameters, as evm/sphincs.py has them.
+N, LAYERS, K, A, V, W, T, MSG_LEN = 20, (5, 5, 20), 17, 10, 40, 16, 375, 40
+SIG_LEN = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
+assert SIG_LEN == 6772
+CHAIN, WOTS_PK, TREE, FORS_TREE, FORS_ROOTS, ENCODING = 0, 1, 2, 3, 4, 7
+FRAME = b"\x00\x12" + b"leanSPHINCS:160-v1"
+SELECTOR = 0xF2FD7E98           # verify(bytes32,bytes32,bytes32,bytes32,bytes)
+
+SIG = 0xC4                      # the signature in canonical calldata: selector, 4 words, offset, length
+CANONICAL_SIZE = SIG + SIG_LEN  # the least calldata the ABI decoder takes with the offset 0xa0 and this length
+LADDER = 4                      # the pc of the ladder's first block: PUSH2 main, JUMP before it
+BLOCK = 16                      # bytes of a block of the ladder
+
+AW, PL = 0x0A, 0x2A             # the word of an address, the payload
+HW = 0x22                       # the word of a node's height and index (the address's last 8 bytes)
+STEP, NODE = PL + N, PL + 2 * N  # 0x3e, 0x52: the bytes hashed by a chain step or a FORS leaf, by a node
+BUF = 0x60                      # P | ADRS | roots or chain ends
+ENDS = BUF + PL                 # 0x8a
+
+
+def lanes16(values):
+    """A word whose 16-bit lane j (bits 16 j to 16 j + 15) is values[j]."""
+    return sum(v << (16 * j) for j, v in enumerate(values))
+
+
+def lane_byte(j):
+    """The BYTE index of the low byte of lane j."""
+    return 31 - 2 * j
+
+
+def gen():
+    a = Asm()
+    a.push_label("main")
+    a.op("JUMP")
+    a.stack = []
+
+    # ---------------------------------------------------------------- the ladder: block x runs steps x..14
+    a.at(LADDER)
+    for j in range(W - 1):
+        a.at(LADDER + BLOCK * j)
+        a.label("step%d" % j, stack=["ret", "v"])
+        a.push(j, size=4)                      # the step's byte (PUSH4: the block is 16 bytes)
+        a.push(PL - 1)
+        a.op("MSTORE8")
+        a.push(PL)
+        a.op("MSTORE")
+        a.push(STEP)
+        a.push(0)
+        a.op("KECCAK256", "v")
+    a.at(LADDER + BLOCK * (W - 1))
+    a.label("step%d" % (W - 1), stack=["ret", "v"])
+    a.swap(1)
+    a.op("JUMP")
+    assert LADDER + BLOCK * (W - 1) < 256
+
+    # ---------------------------------------------------------------- the fast path's test
+    a.label("main", stack=[])
+    a.push(0x84)
+    a.op("CALLDATALOAD")
+    a.push(0xA0)
+    a.op("XOR", "x")
+    a.push(0xA4)
+    a.op("CALLDATALOAD")
+    a.push(SIG_LEN)
+    a.op("XOR")
+    a.op("OR", "x")
+    a.op("CALLVALUE")
+    a.op("OR", "x")
+    a.push(SELECTOR)
+    a.push(0)
+    a.op("CALLDATALOAD")
+    a.push(0xE0)
+    a.op("SHR")
+    a.op("XOR")
+    a.op("OR", "x")
+    a.push(CANONICAL_SIZE)
+    a.op("CALLDATASIZE")
+    a.op("LT")
+    a.op("OR", "x")
+    a.push_label("slow")
+    a.op("JUMPI")
+    assert a.stack == []
+
+    # ---------------------------------------------------------------- the digest
+    a.push(SIG)
+    a.op("CALLDATALOAD")
+    a.push(0)
+    a.op("MSTORE")                              # R (and 12 bytes after it) at 0
+    a.push(0x04)
+    a.op("CALLDATALOAD", "P")
+    a.dup("P")
+    a.push(N)
+    a.op("MSTORE")                              # P at 0x14
+    a.push(0x24)
+    a.op("CALLDATALOAD")
+    a.push(2 * N)
+    a.op("MSTORE")                              # the root at 0x28
+    a.push(int.from_bytes(FRAME.ljust(32, b"\0"), "big"), size=32)
+    a.push(3 * N)
+    a.op("MSTORE")                              # 0x00 18 context at 0x3c
+    a.push(MSG_LEN)
+    a.push(0x44)
+    a.push(3 * N + len(FRAME))
+    a.op("CALLDATACOPY")                        # m: m0 and the first 8 bytes of m1, contiguous in the calldata
+    a.push(3 * N + len(FRAME) + MSG_LEN)
+    a.push(0)
+    a.op("KECCAK256", "d0")
+    a.dup("P")
+    a.push(0)
+    a.op("MSTORE")                              # P at 0
+    a.dup("P")
+    a.push(BUF)
+    a.op("MSTORE")                              # P at 0x60
+    a.swap(1)                                   # [d0, P]
+    a.push(96)
+    a.op("SHR")
+    a.push(176)
+    a.op("SHL", "tail")                         # the bytes 10 to 19 of P, above every address
+
+    # tree and leaf of the bottom layer
+    a.push(0x1FFFFFF)
+    a.dup("d0")
+    a.push(48)
+    a.op("SHR")
+    a.op("AND", "tree")
+    a.push(0x1F)
+    a.dup("d0")
+    a.push(40)
+    a.op("SHR")
+    a.op("AND", "leaf")
+    a.dup("tree")
+    a.push(104)
+    a.op("SHL")
+    a.dup("tail")
+    a.op("OR", "lay")
+    a.dup("leaf")
+    a.push(64)
+    a.op("SHL")
+    a.dup("lay")
+    a.op("OR", "W")                             # layer 0, the tree, the key pair: the one-time key's base
+    # FORS: its base at 0x0a, the roots' address at 0x6a
+    a.push(FORS_TREE << 96)
+    a.dup("W")
+    a.op("OR")
+    a.push(AW)
+    a.op("MSTORE")
+    a.push(FORS_ROOTS << 96)
+    a.dup("W")
+    a.op("OR")
+    a.push(BUF + AW)
+    a.op("MSTORE")
+
+    # ---------------------------------------------------------------- a path: levels 1..height
+    REP = sum(1 << (15 * j) for j in range(10))         # s * REP: bit j of s at bit 16 j, no carries (s < 2^10)
+    ONES = lanes16([1] * 10)
+    X3E, X14 = lanes16([STEP] * 10), lanes16([N] * 10)
+
+    def lane_words(s, tag):
+        """From the index bits `s` (on top, at most 10, consumed): `B<tag>` (where the value goes, 0x2a or 0x3e by
+        the bit) and `D<tag>` (where the sibling goes), lane j for bit j."""
+        a.push(REP)
+        a.op("MUL")
+        a.push(ONES)
+        a.op("AND")
+        a.push(N)
+        a.op("MUL")
+        a.push(X3E)
+        a.op("XOR", "D" + tag)                  # bit 0: the value on the left, the sibling at 0x3e
+        a.push(X14)
+        a.dup("D" + tag)
+        a.op("XOR", "B" + tag)
+
+    def level(z, cd, tag, j):
+        """Hash the node at height z: the value `h` (on top) and its sibling at calldata `cd`. `U` is the index
+        << 192; `B<tag>`, `D<tag>` hold the bit of this level in lane j."""
+        assert a.stack[-1] == "h"
+        a.dup("U")
+        a.push(z)
+        a.op("SHR")
+        a.push(z << 224)
+        a.op("OR")
+        a.push(HW)
+        a.op("MSTORE")                          # height and index; the tail of the word falls on the payload
+        a.dup("B" + tag)
+        a.push(lane_byte(j))
+        a.op("BYTE")
+        a.op("MSTORE")                          # the value (32 bytes: on the left its tail is overwritten next)
+        a.push(N)
+        a.push(cd)
+        a.dup("D" + tag)
+        a.push(lane_byte(j))
+        a.op("BYTE")
+        a.op("CALLDATACOPY")                    # the sibling, 20 bytes exactly
+        a.push(NODE)
+        a.push(0)
+        a.op("KECCAK256", "h")
+
+    # ---------------------------------------------------------------- FORS
+    for c in range(K):
+        a.dup("d0")
+        a.push(256 - A * (c + 1))
+        a.op("SHR")
+        if c:
+            a.push((1 << A) - 1)
+            a.op("AND")
+        a.rename("s")
+        a.dup("s")
+        lane_words(None, "")
+        a.swap(2)                               # [s, D, B] -> [B, D, s]
+        if c:
+            a.push(c << A)
+            a.op("OR")
+        a.push(192)
+        a.op("SHL", "U")
+        a.dup("U")
+        a.push(HW)
+        a.op("MSTORE")                          # height 0, index t
+        cd = SIG + N + (A + 1) * N * c
+        a.push(cd)
+        a.op("CALLDATALOAD")
+        a.push(PL)
+        a.op("MSTORE")                          # the secret
+        a.push(STEP)
+        a.push(0)
+        a.op("KECCAK256", "h")
+        for z in range(1, A + 1):
+            level(z, cd + N * z, "", z - 1)
+        a.push(ENDS + N * c)
+        a.op("MSTORE")
+        a.drop("U")
+        a.drop("D")
+        a.drop("B")
+    a.push(PL + N * K)
+    a.push(BUF)
+    a.op("KECCAK256", "M")
+
+    # ---------------------------------------------------------------- the layers
+    M16 = lanes16([0xFF] * 10)
+    MH = int.from_bytes(b"\xf0" * 20 + bytes(12), "big")
+    B4 = int.from_bytes(bytes([LADDER]) * 20 + bytes(12), "big")
+    at = N + K * (A + 1) * N
+    for layer, height in enumerate(LAYERS):
+        # stack: d0, tail, tree, leaf, lay, W (any order), M on top
+        # the encoding: P | ADRS(ENCODING) | M | counter
+        a.push(ENCODING << 96)
+        a.dup("W")
+        a.op("OR")
+        a.push(AW)
+        a.op("MSTORE")
+        a.push(PL)
+        a.op("MSTORE")                          # M
+        a.push(SIG + at)
+        a.op("CALLDATALOAD")
+        a.push(STEP)
+        a.op("MSTORE")                          # the counter (4 bytes count)
+        a.push(STEP + 4)
+        a.push(0)
+        a.op("KECCAK256", "digits")
+        a.push(WOTS_PK << 96)
+        a.dup("W")
+        a.op("OR")
+        a.push(BUF + AW)
+        a.op("MSTORE")                          # the leaf's address, for its hash
+        a.dup("W")
+        a.push(AW)
+        a.op("MSTORE")                          # CHAIN, chain 0, step 0
+        # the digits in lanes of a byte, 16 x each: HI the high digit of each byte, LO the low one
+        a.push(MH)
+        a.dup("digits")
+        a.op("AND", "HI")
+        a.swap(1)
+        a.push(4)
+        a.op("SHL")
+        a.push(MH)
+        a.op("AND", "LO")
+        # the sum: the 20 bytes of HI / 16 + LO / 16 (each at most 30), pairs folded into 16-bit lanes (at most
+        # 60), and the sum of the lanes is the word mod 2^16 - 1 (at most 600)
+        a.push(0xFFFF)
+        a.dup("HI")
+        a.push(100)
+        a.op("SHR")
+        a.dup("LO")
+        a.push(100)
+        a.op("SHR")
+        a.op("ADD", "z")
+        a.dup("z")
+        a.push(8)
+        a.op("SHR")
+        a.op("ADD")
+        a.push(M16)
+        a.op("AND")
+        a.op("MOD")
+        a.push(T)
+        a.op("XOR")
+        a.push_label("refuse")
+        a.op("JUMPI")
+        # the jump targets: 16 x + LADDER in each byte
+        a.push(B4)
+        a.op("OR", "LO")
+        a.swap(1)
+        a.push(B4)
+        a.op("OR", "HI")
+        a.swap(1)                               # [.., HI, LO]
+        for i in range(V):
+            if i:
+                a.push(i)
+                a.push(PL - 5)
+                a.op("MSTORE8")                 # the chain's byte, at 0x25
+            ret = "ret_%d_%d" % (layer, i)
+            a.push_label(ret, "ret")
+            a.push(SIG + at + 4 + N * i)
+            a.op("CALLDATALOAD", "v")
+            a.dup("HI" if i % 2 == 0 else "LO")
+            a.push(i // 2)
+            a.op("BYTE")
+            a.op("JUMP")
+            a.label(ret, stack=a.stack[:-2] + ["v"])
+            a.push(ENDS + N * i)
+            a.op("MSTORE")
+        a.drop("LO")
+        a.drop("HI")
+        # the path: TREE, key pair 0, at 0x0a (the leaf's hash reads 0x60 on); height and index per node at 0x22
+        a.push(TREE << 96)
+        a.dup("lay")
+        a.op("OR")
+        a.push(AW)
+        a.op("MSTORE")
+        tags = []
+        for half in range((height + 9) // 10):
+            a.dup("leaf")
+            if half:
+                a.push(10 * half)
+                a.op("SHR")
+            if height > 10 * (half + 1):
+                a.push(0x3FF)
+                a.op("AND")
+            tag = "p%d" % half
+            lane_words(None, tag)
+            tags.append(tag)
+        a.dup("leaf")
+        a.push(192)
+        a.op("SHL", "U")
+        a.push(PL + N * V)
+        a.push(BUF)
+        a.op("KECCAK256", "h")                  # the one-time key's leaf
+        at += 4 + N * V
+        for z in range(1, height + 1):
+            level(z, SIG + at + N * (z - 1), tags[(z - 1) // 10], (z - 1) % 10)
+        for name in ["U"] + [x + tag for tag in tags for x in "BD"]:
+            a.discard(name)
+        at += N * height
+        # the next layer: its tree and leaf from this tree
+        a.rename("M")
+        if layer + 1 < len(LAYERS):
+            nxt = LAYERS[layer + 1]
+            for name in ("leaf", "W", "lay"):
+                a.discard(name)
+            # the leaf of the next layer is the low bits of this tree, its tree the rest
+            a.push((1 << nxt) - 1)
+            a.dup("tree")
+            a.op("AND", "leaf")
+            a.bring("tree")
+            a.push(nxt)
+            a.op("SHR", "tree")
+            a.push((layer + 1) << 168)
+            a.dup("tail")
+            a.op("OR")
+            if layer + 1 < len(LAYERS) - 1:     # the top tree is 0
+                a.dup("tree")
+                a.push(104)
+                a.op("SHL")
+                a.op("OR")
+            a.rename("lay")
+            a.dup("leaf")
+            a.push(64)
+            a.op("SHL")
+            a.dup("lay")
+            a.op("OR", "W")
+            a.bring("M")
+    assert at == SIG_LEN
+
+    # ---------------------------------------------------------------- the answer
+    a.push(((1 << (8 * N)) - 1) << (256 - 8 * N))
+    a.op("AND")
+    a.push(0x24)
+    a.op("CALLDATALOAD")
+    a.op("EQ", "ok")
+    a.push(0x64)
+    a.op("CALLDATALOAD")
+    a.push(8 * (MSG_LEN - 32))
+    a.op("SHL")
+    a.push(0x04)
+    a.op("CALLDATALOAD")
+    a.push(8 * N)
+    a.op("SHL")
+    a.op("OR")
+    a.op("ISZERO")
+    a.op("AND")
+    a.push(0)
+    a.op("MSTORE")
+    a.push(32)
+    a.push(0)
+    a.op("RETURN")
+
+    # ---------------------------------------------------------------- false
+    a.label("refuse", stack=[])
+    a.push(0)
+    a.push(0)
+    a.op("MSTORE")
+    a.push(32)
+    a.push(0)
+    a.op("RETURN")
+
+    # ---------------------------------------------------------------- any other encoding: Solidity's decoder
+    a.label("slow", stack=[])
+    a.push(3)
+    a.op("CALLDATASIZE")
+    a.op("GT")
+    a.op("ISZERO")
+    a.push(SELECTOR)
+    a.push(0)
+    a.op("CALLDATALOAD")
+    a.push(0xE0)
+    a.op("SHR")
+    a.op("XOR")
+    a.op("OR")
+    a.op("CALLVALUE")
+    a.op("OR")
+    a.push(0xA0)
+    a.push(4)
+    a.op("CALLDATASIZE")
+    a.op("SUB")
+    a.op("SLT")                                 # calldatasize - 4 < 0xa0, signed
+    a.op("OR")
+    a.push_label("revert")
+    a.op("JUMPI")
+    a.push(0x84)
+    a.op("CALLDATALOAD", "off")
+    a.push((1 << 64) - 1)
+    a.dup("off")
+    a.op("GT")
+    a.op("CALLDATASIZE")
+    a.push(0x23)
+    a.dup("off")
+    a.op("ADD")
+    a.op("SLT")
+    a.op("ISZERO")
+    a.op("OR")
+    a.push_label("revert")
+    a.op("JUMPI")
+    a.push(4)
+    a.dup("off")
+    a.op("ADD")
+    a.op("CALLDATALOAD", "len")
+    a.push((1 << 64) - 1)
+    a.dup("len")
+    a.op("GT")
+    a.op("CALLDATASIZE")
+    a.dup("len")
+    a.push(0x24)
+    a.dup("off")
+    a.op("ADD")
+    a.op("ADD")
+    a.op("GT")
+    a.op("OR")
+    a.push_label("revert")
+    a.op("JUMPI")
+    a.push(SIG_LEN)
+    a.op("XOR")
+    a.push_label("refuse")
+    a.op("JUMPI")                               # another length: false
+    # canonical: the selector and the four words, the offset 0xa0, the length, the signature
+    a.push(0x84)
+    a.push(0)
+    a.push(0)
+    a.op("CALLDATACOPY")
+    a.push(0xA0)
+    a.push(0x84)
+    a.op("MSTORE")
+    a.push(SIG_LEN)
+    a.push(0xA4)
+    a.op("MSTORE")
+    a.push(SIG_LEN)
+    a.push(0x24)
+    a.dup("off")
+    a.op("ADD")
+    a.push(SIG)
+    a.op("CALLDATACOPY")
+    a.drop("off")
+    a.push(32)
+    a.push(0)
+    a.push(CANONICAL_SIZE)
+    a.push(0)
+    a.op("ADDRESS")
+    a.op("GAS")
+    a.op("STATICCALL", "success")
+    a.push_label("returned")
+    a.op("JUMPI")
+    a.label("revert", stack=[])
+    a.push(0)
+    a.push(0)
+    a.op("REVERT")
+    a.label("returned", stack=[])
+    a.push(32)
+    a.push(0)
+    a.op("RETURN")
+    return a.code()
+
+
+if __name__ == "__main__":
+    code = gen()
+    out = os.path.join(HERE, "LeanSphincsAsm.bin")
+    open(out, "wb").write(code)
+    print("runtime bytes", len(code), "->", out)
