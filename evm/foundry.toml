@@ -5,9 +5,7 @@ out = "out"
 solc = "0.8.39"
 cache_path = "cache"
 optimizer = true
-optimizer_runs = 1000000
-evm_version = "cancun"
+evm_version = "prague"
 gas_limit = "18446744073709551615"
-via_ir = true
-fs_permissions = [{ access = "read", path = "./cache" }]
+fs_permissions = [{ access = "read", path = "./bytecode" }]
 isolate = false   # the measured call is warm (forge 1.9 isolates calls by default, which makes it cold: 2,500 more)

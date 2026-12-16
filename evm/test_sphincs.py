@@ -92,6 +92,43 @@ class SigningBoundaryTests(unittest.TestCase):
                     self.assertIsNone(sphincs.sign(key, bytes(sphincs.MSG_LEN)))
                 self.assertEqual(wots.call_count, layer + 1)
 
+    def test_unmocked_keygen_sign_verify_roundtrip(self):
+        """Exercise real unmocked keygen/sign/verify serialization with compact tree parameters."""
+        layers = (1, 1, 2)
+        k, a, v, t = 2, 2, 4, 30
+        sig_len = sphincs.N + k * (a + 1) * sphincs.N + sum(4 + v * sphincs.N + h * sphincs.N for h in layers)
+        seed = bytes([9]) * sphincs.SEED_LEN
+        msg = bytes(range(sphincs.MSG_LEN))
+        orig_digest = sphincs.digest
+
+        def compact_digest(r, p, root, m):
+            index, indices = orig_digest(r, p, root, m)
+            return index & ((1 << sum(layers)) - 1), indices
+
+        with patch.multiple(
+            sphincs,
+            LAYERS=layers,
+            K=k,
+            A=a,
+            V=v,
+            T=t,
+            STANDARD=1,
+            AUTOMATED=2,
+            SIG=sig_len,
+            digest=compact_digest,
+        ):
+            for profile in (sphincs.STANDARD, sphincs.AUTOMATED):
+                with self.subTest(profile=profile):
+                    pk, sk = sphincs.keygen(seed, profile)
+                    self.assertEqual(len(pk), 2 * sphincs.N)
+                    sig = sphincs.sign(sk, msg)
+                    self.assertIsNotNone(sig)
+                    self.assertEqual(len(sig), sig_len)
+                    self.assertEqual(sphincs.sign(sk, msg), sig)
+                    self.assertTrue(sphincs.verify(pk, msg, sig))
+                    self.assertFalse(sphincs.verify(pk, msg[::-1], sig))
+                    self.assertFalse(sphincs.verify(pk, msg, sig[:-1] + bytes([sig[-1] ^ 1])))
+
 
 if __name__ == "__main__":
     unittest.main()

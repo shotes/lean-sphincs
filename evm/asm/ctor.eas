@@ -1,0 +1,23 @@
+;;; Minimal non-payable Shanghai+ constructor for the leanSPHINCS verifier.
+
+#pragma target "shanghai"
+
+    ;; Reject non-zero callvalue.
+    callvalue          ; [val]
+    jumpi @do_revert   ; []
+
+    ;; Copy and return runtime code.
+    push len(code)     ; [len]
+    dup1               ; [len, len]
+    push @code         ; [offset, len, len]
+    push 0             ; [dest, offset, len, len]
+    codecopy           ; [len]
+    push 0             ; [ptr, len]
+    return             ; []
+
+do_revert:             ; []
+    push 0             ; [0]
+    push 0             ; [0, 0]
+    revert             ; []
+
+#bytes code: .assemble("main.eas")

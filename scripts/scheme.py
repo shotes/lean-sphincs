@@ -13,11 +13,7 @@ two lower trees of a signature are rebuilt when it is made. As in Scheme/Spec.le
 its kept subtree and the surrogates above it (`state_bytes`); the lifetimes are the limits formal/ proves (LIMITS).
 """
 
-import json
 import math
-import os
-
-HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------------------------------------------------------- the parameters, which formal/Scheme/Spec.lean defines
 # (formal/StatementsCheck.lean, which scripts/check.py writes, states them to Lean)
@@ -155,15 +151,13 @@ def sign(b):
 
 # ---------------------------------------------------------------- the EVM
 
-# verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig): selector, P, root, the 40-byte message in two
-# words (m1 left-aligned), offset, length; then the signature, padded to 32 bytes
-CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32
-CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
+def abi_bytes(n):
+    """ABI-encoded size of a dynamic `bytes` tail: 32-byte length word + data padded to 32 bytes."""
+    return 32 + ((n + 31) // 32) * 32
 
 
-def execution_gas():
-    """Worst-case gas of a warm call from a contract on Cancun, computed by `evm/gen.py --measure` (evm/gas.json)."""
-    return json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))["execution_gas"]
+# verify(bytes pk, bytes message, bytes sig): 4-byte selector + 3 offset words + 3 dynamic `bytes` tails
+CALLDATA = 4 + 3 * 32 + abi_bytes(2 * N) + abi_bytes(MESSAGE) + abi_bytes(SIZE)
 
 
 # ---------------------------------------------------------------- output
@@ -174,7 +168,7 @@ def main():
           f"FORS {FORS_TREES}x{FORS_HEIGHT}, WOTS+C {CHAINS} chains of length {CHAIN_LENGTH}, T = {TARGET_SUM} "
           f"({TRIES:,.0f} counters expected)")
     print(f"signature {SIZE:,} bytes; verification {VERIFY} Keccak-f permutations in {VERIFY_CALLS} hash calls")
-    print(f"EVM: calldata {CALLDATA:,} bytes, execution at most {execution_gas():,} gas for any input on Cancun (warm call; add 2,500 for a cold one)")
+    print(f"EVM: calldata {CALLDATA:,} bytes")
     for p in PROFILES:
         b = p["kept"]
         print(f"{p['name']}, 2^{b} top leaves: {LIMITS[b]:,} signing requests per key at {BITS} bits (proved in Lean); "

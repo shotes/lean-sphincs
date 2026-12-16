@@ -1,4 +1,4 @@
-"""leanSPHINCS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
+"""leanSPHINCS in Python, reference signer used to produce the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition. As in Lean, `sign` returns None for a
 message that is not MSG_LEN bytes, or when one of its four searches reaches ATTEMPTS attempts. The caller must check
 for None. `python3 evm/sphincs.py` signs and verifies one message, in a few minutes."""
