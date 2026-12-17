@@ -6,7 +6,7 @@ public import Model.SufCma
 # Seed-recovery resistance under chosen-message attacks
 
 The seed-recovery game of a signature scheme in the random permutation model, with one key.
-The challenger generates `(pk, sk)` from a uniform seed; the adversary receives `pk`, may query
+The challenger generates `(pk, sk)` from a sampled seed; the adversary receives `pk`, may query
 coins, `π`, `π⁻¹`, and the signing oracle of the SUF-CMA game (`Model/SufCma.lean`) with one user
 (with no bound on signing requests), and outputs a candidate seed `seed'`. The adversary wins if
 re-deriving a public key from `seed'` yields `pk`. The game counts the work of a run by kind, as the
@@ -52,10 +52,11 @@ variable {Seed PublicKey SecretKey Message Signature : Type}
 abbrev SeedAdversary (Seed PublicKey Message Signature : Type) :=
   PublicKey → OracleComp (RandomPermutationOracles + SigningOracle 1 Message Signature) Seed
 
-/-- The seed-recovery game: key generation from a uniform seed, then the adversary with
-`countedOracles` for the one user, which returns a candidate seed, then re-deriving the public key
-from that candidate. It returns whether the re-derived public key equals `publicKey` and the counts
-of the run (re-derivation calls are recorded under `.verifier`). -/
+/-- The seed-recovery game: the game samples a seed and generates a key pair from it. The
+adversary is given the public key, may query coins, `π`, `π⁻¹` and the signing oracle of the one
+user (`countedOracles`), and returns a candidate seed. The game then re-derives a public key from
+that candidate. It returns whether the re-derived public key equals the original one, and the counts
+of the run (the calls of the re-derivation are recorded under `.verifier`). -/
 noncomputable def seedRecoveryGame [DecidableEq PublicKey]
     (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
     (adversary : SeedAdversary Seed PublicKey Message Signature) :
@@ -90,7 +91,7 @@ noncomputable def seedRecoveryAdvantage [DecidableEq PublicKey]
 
 /-- `securityBits` bits of seed-recovery resistance under chosen-message attacks in the counting
 mode `countingMode`, with no limit on signing requests: for every adversary and every `q ≥ 1`, the
-probability that the adversary recovers a seed re-deriving `pk` with work at most `q` in
+probability that the adversary wins the seed-recovery game with work at most `q` in
 `countingMode` is at most `q · 2^-securityBits`. Work of a kind outside `countingMode` is not
 charged to `q`. -/
 def SeedRecoveryResistant [DecidableEq PublicKey]

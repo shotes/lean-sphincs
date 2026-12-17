@@ -2,13 +2,13 @@
 ;;;
 ;;; Scheme: 159-bit security (N = 20-byte hashes), layers = (5, 5, 20) bottom-first (H = 30),
 ;;; FORS: K = 17 trees of height A = 10,
-;;; WOTS+C: V = 40 chains of length W = 16 with target digit sum T = 375,
+;;; WOTS+C: V = 40 chains of W = 16 positions (15 transitions, 0..14) with target digit sum T = 375,
 ;;; 40-byte messages, 6772-byte signatures, 900 keccak256 calls.
 ;;;
 ;;; Sections:
-;;;   CONSTANTS   Scheme parameters, memory/calldata offsets, ADRS shifts, SWAR masks, REL_TABLE
+;;;   CONSTANTS   Scheme parameters, memory/calldata offsets, ADRS shifts, SWAR masks, jump table
 ;;;   PROGRAM     ABI dispatch -> 1. Digest -> 2. FORS -> 3..5. Hypertree L0..L2 -> 6. Root check
-;;;   WOTS+C      Subroutine running 40 inline WOTS chains with relative-PC fallthrough ladders
+;;;   WOTS+C      Subroutine running 40 WOTS chains via shared 15-step fallthrough ladder
 ;;;   COLD PATHS  Fallback dynamic-ABI validation, return_false, do_revert
 ;;;   MACROS      Grouped into ABI, MERKLE, FORS, and WOTS
 ;;;
@@ -25,17 +25,17 @@
 ;;;   0xc4..0xe4   msg length  40 (other valid-ABI lengths return false)
 ;;;   0xe4..0x10c  message     m0 (32 B at 0xe4) || m1 (8 B at 0x104), padded to 64 B
 ;;;   0x124..0x144 sig length  6772 (other valid-ABI lengths return false)
-;;;   0x144..      sig         R (20) || FORS (3740) || 3 x (WOTS+C (804) || path)
+;;;   0x144..0x1bb8 sig        R (20) || FORS (3740) || 3 x (WOTS+C (804) || path), padded to 0x1bc4
 ;;;
-;;; Invalid inputs (wrong pk/message/sig length under valid Solidity ABI decoding, off-sum
-;;; codeword, or root mismatch) return ABI `false` (32 zero bytes). Malformed calldata, non-zero
-;;; callvalue, and non-canonical offsets or non-zero ABI padding bytes for valid 40/40/6772 lengths
-;;; revert. Any calldatasize >= 7096 B with all-zero padding up to 7108 B is accepted.
+;;; Wrong lengths (valid ABI), off-sum codewords, or root mismatches return ABI `false` (32 zero B).
+;;; Malformed calldata, callvalue != 0, or non-canonical offsets / dirty padding for 40/40/6772 B
+;;; revert; any calldatasize >= 7096 B with zero padding up to 7108 B is accepted (see evm/README.md).
 ;;;
 ;;; Memory layout (half-open [start..end) ranges):
-;;;   Phase 1 (message digest, temporary; overwritten before Phase 2):
+;;;   Phase 1 (message digest, temporary; dead after Phase 1):
 ;;;     0x00..0x78: R (20 B) || P (20 B) || root (20 B) || FRAME (20 B) || msg (40 B)
-;;;                 (final mstore at 0x70 overruns to 0x90; 0x60..0x8a is re-initialized below)
+;;;                 (final mstore at 0x70 overruns to 0x90; 0x60..0x8a is re-initialized below,
+;;;                 and 0x8a..0x90 is overwritten by %fors_tree(0) before MEM_LEAF_BUF is hashed)
 ;;;
 ;;;   Phases 2..6 (steady-state scratch, leaf buffer, and WOTS buffer):
 ;;;     0x00..0x14:  P (20 B)
@@ -48,8 +48,13 @@
 ;;;                  (ADRS itself at 0x74..0x8a), 20 B outputs from 0x8a;
 ;;;                  FORS_ROOTS hashes 382 B (0x60..0x1de); WOTS_PK hashes 842 B (0x60..0x3aa);
 ;;;                  0x3aa..0x3b6 is the 12 B overrun of chain 39's mstore at 0x396 (< 0x3c0)
-;;;     0x3c0..0x6e0: WOTS chain-start copy buffer (40 * 20 = 800 B); last mload at 0x6cc..0x6ec
-;;;                   reads 12 zero-padded bytes past 0x6e0, ignored by 20-byte hash length.
+;;;     0x3c0..0x6e0: WOTS signature-element copy buffer (40 * 20 = 800 B); last mload at
+;;;                   0x6cc..0x6ec reads 12 zero-padded bytes past 0x6e0, excluded by HASH_LEN_STEP
+;;;                   (62 B) and WOTS_PK_LEN (842 B, including when d[39] = 15 skips hashing).
+;;;
+;;;   20-byte stack representation invariant: N-byte node/hash values on the stack (distinct from
+;;;   the full 32-byte H_msg digest) occupy the high 20 bytes; the low 12 bytes are unconstrained
+;;;   and excluded from all hash inputs and the final root comparison.
 ;;;
 ;;;   Overlapping 32-byte mstore invariant: 20-byte fields are written left-aligned with
 ;;;   full 32-byte mstores in ascending order. Each subsequent mstore overwrites the 12-byte
@@ -84,8 +89,17 @@
 #define H_L2 = 20                           ; hypertree layer 2 (top) height
 
 #define FORS_TREE_BYTES = (FORS_A + 1) * N  ; 220 B per FORS tree (1 leaf + 10 siblings)
-#define WOTS_BYTES = WOTS_V * N             ; 800 B of WOTS chain starts
-#define WOTS_SIG_BYTES = 4 + WOTS_BYTES     ; 804 B (4 B counter + 800 B starts)
+#define WOTS_BYTES = WOTS_V * N             ; 800 B of WOTS signature elements
+#define WOTS_SIG_BYTES = 4 + WOTS_BYTES     ; 804 B (4 B counter + 800 B elements)
+
+;;; Signature byte offsets (relative to CD_SIG).
+#define SIG_FORS = N                        ; 20 (after R)
+#define SIG_L0_WOTS = SIG_FORS + (FORS_K * FORS_TREE_BYTES) ; 3760
+#define SIG_L0_PATH = SIG_L0_WOTS + WOTS_SIG_BYTES ; 4564
+#define SIG_L1_WOTS = SIG_L0_PATH + (H_L0 * N) ; 4664
+#define SIG_L1_PATH = SIG_L1_WOTS + WOTS_SIG_BYTES ; 5468
+#define SIG_L2_WOTS = SIG_L1_PATH + (H_L1 * N) ; 5568
+#define SIG_L2_PATH = SIG_L2_WOTS + WOTS_SIG_BYTES ; 6372
 
 ;;; Expected ABI argument lengths (bytes).
 #define PK_BYTES = 2 * N                    ; 40 B: P (20) || root (20)
@@ -141,7 +155,7 @@
 #define TREE_SHIFT = 48                     ; H_msg bit offset of 25-bit tree
 #define TREE_MASK = (1 << (H_L1 + H_L2)) - 1 ; 0x1ffffff (25 bits)
 #define LEAF0_SHIFT = 40                    ; H_msg bit offset of 5-bit leaf0
-#define LEAF_MASK = (1 << H_L0) - 1         ; 0x1f (5 bits)
+#define LEAF_MASK = (1 << H_L0) - 1         ; 0x1f (5 bits; shared by H_L0 = H_L1 = 5)
 #define FORS_IDX_MASK = (1 << FORS_A) - 1   ; 0x3ff (10 bits)
 
 ;;; ADRS type tags (shifted into bit position SH_TYP = 96; TYP_CHAIN = 0 is implicit).
@@ -161,21 +175,15 @@
 ;;; Digest domain frame: 0x00 || 0x12 || "leanSPHINCS:160-v1" (20 bytes, left-aligned).
 #define FRAME_WORD = 0x00126c65616e535048494e43533a3136302d7631000000000000000000000000
 
-;;; Signature byte offsets (relative to CD_SIG).
-#define SIG_FORS = N                        ; 20 (after R)
-#define SIG_L0_WOTS = SIG_FORS + (FORS_K * FORS_TREE_BYTES) ; 3760
-#define SIG_L0_PATH = SIG_L0_WOTS + WOTS_SIG_BYTES ; 4564
-#define SIG_L1_WOTS = SIG_L0_PATH + (H_L0 * N) ; 4664
-#define SIG_L1_PATH = SIG_L1_WOTS + WOTS_SIG_BYTES ; 5468
-#define SIG_L2_WOTS = SIG_L1_PATH + (H_L1 * N) ; 5568
-#define SIG_L2_PATH = SIG_L2_WOTS + WOTS_SIG_BYTES ; 6372
-
-;;; Relative PC jump offsets for an inline 15-step WOTS fallthrough ladder:
-;;;   pc(1B) + add(1B) + jump(1B) = 3B to step_0;
-;;;   step_0 = 9B (uses push0); step_1..step_14 = 10B each (push1 j);
-;;;   step_15 (fallthrough exit) is at offset 3 + 9 + 14*10 = 152 (< 256).
-;;;   Bytes 0..15: [3, 12, 22, 32, 42, 52, 62, 72, 82, 92, 102, 112, 122, 132, 142, 152].
-#define REL_TABLE = 0x030c16202a343e48525c66707a848e9800000000000000000000000000000000
+;;; Label-computed relative PC offsets for the shared 15-step WOTS fallthrough ladder
+;;; (16 one-byte entries packed into the top 16 bytes of a 32-byte word for `byte`).
+;;; Invariant: each offset fits in one byte (`@wots_s15 - @.wots_pc = 197 < 256`).
+#define WOTS_REL(lbl, idx) = (($lbl - @.wots_pc) << (248 - (8 * $idx)))
+#define WOTS_REL_0_3 = WOTS_REL(@wots_s0, 0) | WOTS_REL(@wots_s1, 1) | WOTS_REL(@wots_s2, 2) | WOTS_REL(@wots_s3, 3)
+#define WOTS_REL_4_7 = WOTS_REL(@wots_s4, 4) | WOTS_REL(@wots_s5, 5) | WOTS_REL(@wots_s6, 6) | WOTS_REL(@wots_s7, 7)
+#define WOTS_REL_8_11 = WOTS_REL(@wots_s8, 8) | WOTS_REL(@wots_s9, 9) | WOTS_REL(@wots_s10, 10) | WOTS_REL(@wots_s11, 11)
+#define WOTS_REL_12_15 = WOTS_REL(@wots_s12, 12) | WOTS_REL(@wots_s13, 13) | WOTS_REL(@wots_s14, 14) | WOTS_REL(@wots_s15, 15)
+#define WOTS_REL_TABLE = WOTS_REL_0_3 | WOTS_REL_4_7 | WOTS_REL_8_11 | WOTS_REL_12_15
 
 ;;; ----------------------------------------------------------------------------
 ;;; PROGRAM START: ABI DISPATCH AND VALIDATION ---------------------------------
@@ -200,9 +208,7 @@
     xor                                     ; [diff]
     jumpi @do_revert                        ; []
 
-    ;; Fast-path check for canonical offsets (0x60, 0xc0, 0x120), valid lengths (40, 40, 6772),
-    ;; zero ABI padding (24 B after pk, 24 B after msg, 12 B after sig), and calldatasize >= 7096.
-    ;; Any mismatch falls back to @slow_validate.
+    ;; Fast path: canonical offsets, expected lengths, zero ABI padding, cds >= 7096; else @slow_validate.
     push CD_SIG + SIG_BYTES                 ; [7096]
     calldatasize                            ; [cds, 7096]
     lt                                      ; [cds < 7096]
@@ -272,9 +278,10 @@
     push SH_TAIL                            ; [176, P_raw>>96, h_msg]
     shl                                     ; [tail, h_msg]
 
-    ;; Unpack tree (25 bits) and leaf0 (5 bits) from h_msg (matches Spec.lean H_msg):
+    ;; Unpack tree (25 bits) and leaf0 (5 bits) from h_msg (matches Spec.lean H_msg;
+    ;; `ign` marks ignored digest bits, not required-zero padding):
     ;;   +-------------------+-----+-----+------+-----+-------+-----+
-    ;;   | 17 x 10-bit FORS  | pad | pad | tree | pad | leaf0 | pad |
+    ;;   | 17 x 10-bit FORS  | ign | ign | tree | ign | leaf0 | ign |
     ;;   +-------------------+-----+-----+------+-----+-------+-----+
     ;;   bits: 255..86        85..80 79..73 72..48 47..45 44..40 39..0
     ;;   bytes: d[0..22) (md=22)     d[22..26) % 2^25  d[26] % 2^5
@@ -300,7 +307,7 @@
     or                                      ; [lay0, h_msg, leaf0, tree, tail]
     swap1                                   ; [h_msg, lay0, leaf0, tree, tail]
 
-    ;; kp = lay0 | (leaf0 << 64)  (typ = CHAIN = 0, word2 = 0, word3 = 0)
+    ;; kp = lay0 | (leaf0 << 64)
     dup3                                    ; [leaf0, h_msg, lay0, leaf0, tree, tail]
     push SH_KEYPAIR                         ; [64, leaf0, h_msg, lay0, leaf0, tree, tail]
     shl                                     ; [leaf0<<64, h_msg, lay0, leaf0, tree, tail]
@@ -314,22 +321,11 @@
     push MEM_LEAF_ADRS                      ; [0x6a, roots_adrs, kp, h_msg, lay0, leaf0, tree, tail]
     mstore                                  ; [kp, h_msg, lay0, leaf0, tree, tail]
 
-    ;; Precompute FORS height bases b0..b9 on stack in reverse order (natural output of
-    ;; repeated %next_fors_base; b10 is omitted because tree index c is OR-ed at level 10):
-    ;;   [1:b9, 2:b8, 3:b7, 4:b6, 5:b5, 6:b4, 7:b3, 8:b2, 9:b1, 10:b0, 11:h_msg, kp, lay0, leaf0, tree, tail]
+    ;; Build FORS_TREE base address (word2 = 0, word3 = 0).
     swap1                                   ; [h_msg, kp, lay0, leaf0, tree, tail]
     dup2                                    ; [kp, h_msg, kp, lay0, leaf0, tree, tail]
     push TYP_FORS_TREE                      ; [FORS_TREE, kp, h_msg, kp, lay0, leaf0, tree, tail]
-    or                                      ; [b0, h_msg, kp, lay0, leaf0, tree, tail]
-    %next_fors_base                         ; [b1, b0, h_msg, ...]
-    %next_fors_base                         ; [b2, ...]
-    %next_fors_base                         ; [b3, ...]
-    %next_fors_base                         ; [b4, ...]
-    %next_fors_base                         ; [b5, ...]
-    %next_fors_base                         ; [b6, ...]
-    %next_fors_base                         ; [b7, ...]
-    %next_fors_base                         ; [b8, ...]
-    %next_fors_base                         ; [b9, ...]
+    or                                      ; [fors_base, h_msg, kp, lay0, leaf0, tree, tail]
 
 ;;; ----------------------------------------------------------------------------
 ;;; 2. FORS (17 trees of height 10) --------------------------------------------
@@ -353,16 +349,6 @@
     %fors_tree(15)
     %fors_tree(16)
 
-    ;; Clean up precomputed FORS bases b9..b0 and h_msg.
-    pop                                     ; pop b9
-    pop                                     ; pop b8
-    pop                                     ; pop b7
-    pop                                     ; pop b6
-    pop                                     ; pop b5
-    pop                                     ; pop b4
-    pop                                     ; pop b3
-    pop                                     ; pop b2
-    pop                                     ; pop b1
     pop                                     ; [h_msg, kp, lay0, leaf0, tree, tail]
     pop                                     ; [kp, lay0, leaf0, tree, tail]
 
@@ -374,6 +360,11 @@
 ;;; ----------------------------------------------------------------------------
 ;;; 3. HYPERTREE LAYER 0 (WOTS+C + height-5 path) ------------------------------
 ;;; ----------------------------------------------------------------------------
+;;;
+;;; Hypertree index & message progression (matching Spec.lean `position index layer`):
+;;;   L0: tree0 = tree (25 b),     leaf0 = leaf0 (5 b),        msg = FORS_PK -> root0
+;;;   L1: tree1 = tree >> 5 (20 b), leaf1 = tree & 0x1f (5 b), msg = root0   -> root1
+;;;   L2: tree2 = 0,               leaf2 = tree1 (20 b),       msg = root1   -> h_root
 
     ;; Call wots([sig_off, kp, msg, ret_pc]) -> [w0]
     push @l0_after_wots                     ; [ret_pc, msg, kp, lay0, leaf0, tree, tail]
@@ -467,8 +458,7 @@ l2_after_wots:                              ; [w2, leaf2, lay2]
 ;;; 6. FINAL ROOT CHECK --------------------------------------------------------
 ;;; ----------------------------------------------------------------------------
 
-    ;; Compare the top 20 bytes of h_root with calldata root (at CD_ROOT = 0x98) branchlessly;
-    ;; iszero yields ABI bool (1 on match, 0 otherwise).
+    ;; Return ABI bool: top 20 bytes of h_root == calldata root (at CD_ROOT = 0x98).
     push CD_ROOT                            ; [0x98, h_root]
     calldataload                            ; [root_raw, h_root]
     xor                                     ; [diff]
@@ -482,7 +472,7 @@ l2_after_wots:                              ; [w2, leaf2, lay2]
     return                                  ; []
 
 ;;; ----------------------------------------------------------------------------
-;;; WOTS+C SUBROUTINE (40 chains with inline relative-PC fallthrough ladders) --
+;;; WOTS+C SUBROUTINE (40 chains via shared 15-step fallthrough ladder) --------
 ;;; ----------------------------------------------------------------------------
 ;;;
 ;;; Input stack:  [sig_off, kp, msg, ret_pc, ...]
@@ -511,7 +501,7 @@ wots:
     push 0                                  ; [0, 0x42, kp, sig_off, ret_pc, ...]
     keccak256                               ; [digits, kp, sig_off, ret_pc, ...]
 
-    ;; 2. Write WOTS_PK address at MEM_LEAF_ADRS and CHAIN (typ=0, chain=0, step=0) at MEM_ADRS.
+    ;; 2. Write WOTS_PK address at MEM_LEAF_ADRS and CHAIN (`kp`) at MEM_ADRS.
     swap1                                   ; [kp, digits, sig_off, ret_pc, ...]
     dup1                                    ; [kp, kp, digits, sig_off, ret_pc, ...]
     push TYP_WOTS_PK                        ; [WOTS_PK, kp, kp, digits, sig_off, ret_pc, ...]
@@ -537,7 +527,7 @@ wots:
     ;; SWAR digit-sum check: require sum of all 40 nibbles == WOTS_TARGET_SUM (375).
     ;; Bounds: each byte of a = hi + lo is <= 30; each 16-bit lane of b = a0 + a1 is <= 60;
     ;; summing all 10 lanes via b * MUL_SUM16 puts the total (<= 600 < 2^16) in lane 9
-    ;; (bits 144..159) with no inter-lane carry, unaffected by wrapping mod 2^256 above bit 255.
+    ;; (bits 144..159) with no inter-lane carry, unaffected by truncation mod 2^256 above bit 255.
     dup2                                    ; [lo, hi, lo, sig_off, ret_pc, ...]
     dup2                                    ; [hi, lo, hi, lo, sig_off, ret_pc, ...]
     add                                     ; [a, hi, lo, sig_off, ret_pc, ...]
@@ -560,8 +550,8 @@ wots:
     xor                                     ; [diff, hi, lo, sig_off, ret_pc, ...]
     jumpi @return_false                     ; [hi, lo, sig_off, ret_pc, ...]
 
-    ;; 4. Copy 800 bytes of WOTS chain starts (skipping 4-byte counter) into MEM_WOTS_BUF.
-    ;;    swap2 both surfaces sig_off and flips [hi, lo] -> [lo, hi] (matching dup7/dup8 below).
+    ;; 4. Copy 800 B of WOTS signature elements into MEM_WOTS_BUF.
+    ;;    swap2 surfaces sig_off and flips [hi, lo] -> [lo, hi] (for dup3/dup4).
     swap2                                   ; [sig_off, lo, hi, ret_pc, ...]
     push 4                                  ; [4, sig_off, lo, hi, ret_pc, ...]
     add                                     ; [sig_off+4, lo, hi, ret_pc, ...]
@@ -570,61 +560,94 @@ wots:
     push MEM_WOTS_BUF                       ; [0x3c0, sig_off+4, 800, lo, hi, ret_pc, ...]
     calldatacopy                            ; [lo, hi, ret_pc, ...]
 
-    ;; 5. Push hot constants directly on top:
-    ;;    [1:REL_TABLE, 2:HASH_LEN_STEP, 3:MEM_PAYLOAD_0, 4:MEM_ADRS_W3_LO, 5:lo, 6:hi, ret_pc, ...]
-    push MEM_ADRS_W3_LO                     ; [0x29, lo, hi, ret_pc, ...]
-    push MEM_PAYLOAD_0                      ; [0x2a, 0x29, lo, hi, ret_pc, ...]
-    push HASH_LEN_STEP                      ; [0x3e, 0x2a, 0x29, lo, hi, ret_pc, ...]
-    push REL_TABLE                          ; [REL_TABLE, 0x3e, 0x2a, 0x29, lo, hi, ret_pc, ...]
+    ;; 5. Run all 40 chains (transitions d[i]..14).
+    %wots_pair(0)
+    %wots_pair(1)
+    %wots_pair(2)
+    %wots_pair(3)
+    %wots_pair(4)
+    %wots_pair(5)
+    %wots_pair(6)
+    %wots_pair(7)
+    %wots_pair(8)
+    %wots_pair(9)
+    %wots_pair(10)
+    %wots_pair(11)
+    %wots_pair(12)
+    %wots_pair(13)
+    %wots_pair(14)
+    %wots_pair(15)
+    %wots_pair(16)
+    %wots_pair(17)
+    %wots_pair(18)
+    %wots_pair(19)
 
-    ;; 6. Run all 40 chains in ascending order (0..39).
-    %wots_inline_pair(0)
-    %wots_inline_pair(1)
-    %wots_inline_pair(2)
-    %wots_inline_pair(3)
-    %wots_inline_pair(4)
-    %wots_inline_pair(5)
-    %wots_inline_pair(6)
-    %wots_inline_pair(7)
-    %wots_inline_pair(8)
-    %wots_inline_pair(9)
-    %wots_inline_pair(10)
-    %wots_inline_pair(11)
-    %wots_inline_pair(12)
-    %wots_inline_pair(13)
-    %wots_inline_pair(14)
-    %wots_inline_pair(15)
-    %wots_inline_pair(16)
-    %wots_inline_pair(17)
-    %wots_inline_pair(18)
-    %wots_inline_pair(19)
-
-    ;; Clean up hot constants and digit words.
-    pop                                     ; pop REL_TABLE
-    pop                                     ; pop HASH_LEN_STEP
-    pop                                     ; pop MEM_PAYLOAD_0
-    pop                                     ; pop MEM_ADRS_W3_LO
-    pop                                     ; pop lo
+    pop                                     ; [hi, ret_pc, ...]
     pop                                     ; [ret_pc, ...]
 
-    ;; 7. Hash WOTS_PK leaf (842 bytes at MEM_LEAF_BUF) and return.
+    ;; 6. Hash WOTS_PK leaf (842 bytes at MEM_LEAF_BUF) and return.
     push WOTS_PK_LEN                        ; [842, ret_pc, ...]
     push MEM_LEAF_BUF                       ; [0x60, 842, ret_pc, ...]
     keccak256                               ; [wots_pk, ret_pc, ...]
     swap1                                   ; [ret_pc, wots_pk, ...]
     jump                                    ; [wots_pk, ...]
 
+;;; Shared 15-step WOTS fallthrough ladder: [d, v, ret_pc, ...] -> [v_end, ...]
+;;; Precondition: 0 <= d <= 15; MEM_ADRS_W2_LO (0x25) holds chain index i; upper word2/word3
+;;; bytes 0x22..0x24 and 0x26..0x28 are zero (0x29 is overwritten by each executed step before
+;;; hashing; d = 15 skips straight to wots_s15 without hashing).
+wots_chain:                                 ; [d, v, ret_pc, ...]
+    push WOTS_REL_TABLE                     ; [table, d, v, ret_pc, ...]
+    swap1                                   ; [d, table, v, ret_pc, ...]
+    byte                                    ; [rel_off, v, ret_pc, ...]
+.wots_pc:                                   ; dotted Geas label emits no JUMPDEST
+    pc                                      ; [pc, rel_off, v, ret_pc, ...]
+    add                                     ; [target, v, ret_pc, ...]
+    jump                                    ; [v, ret_pc, ...]
+wots_s0:
+    %wots_step(0)
+wots_s1:
+    %wots_step(1)
+wots_s2:
+    %wots_step(2)
+wots_s3:
+    %wots_step(3)
+wots_s4:
+    %wots_step(4)
+wots_s5:
+    %wots_step(5)
+wots_s6:
+    %wots_step(6)
+wots_s7:
+    %wots_step(7)
+wots_s8:
+    %wots_step(8)
+wots_s9:
+    %wots_step(9)
+wots_s10:
+    %wots_step(10)
+wots_s11:
+    %wots_step(11)
+wots_s12:
+    %wots_step(12)
+wots_s13:
+    %wots_step(13)
+wots_s14:
+    %wots_step(14)
+wots_s15:                                   ; [v_end, ret_pc, ...]
+    swap1                                   ; [ret_pc, v_end, ...]
+    jump                                    ; [v_end, ...]
+
 ;;; ----------------------------------------------------------------------------
 ;;; COLD PATHS -----------------------------------------------------------------
 ;;; ----------------------------------------------------------------------------
 
 slow_validate:                              ; []
-    ;; Cold path: validate all 3 dynamic `bytes` arguments against calldatasize.
-    ;; Any malformed offset/length reverts inside %check_bytes_arg.
-    ;; Any well-formed call with wrong pk/msg/sig length returns false.
+    ;; Cold path: validate all 3 dynamic `bytes` args (malformed reverts; wrong length returns false).
     ;; Reaching `jump @do_revert` means all 3 args are valid AND have lengths (40, 40, 6772),
-    ;; so the fast path can only have failed on non-canonical offsets or non-zero ABI padding
-    ;; (both of which must revert).
+    ;; so the fast path can only have failed on non-canonical offsets (including cds < 7096,
+    ;; since canonical sig_off = 0x120 needs 0x120 + 0x24 + 6772 = 7096 <= cds) or non-zero
+    ;; ABI padding (both of which must revert).
     %check_bytes_arg(0x04)                  ; [pk_len]
     push PK_BYTES                           ; [40, pk_len]
     xor                                     ; [pk_bad]
@@ -718,6 +741,7 @@ do_revert:                                  ; [...]
 ;;; ----------------------------------------------------------------------------
 
 ;;; Load sibling from calldata, order (left, right) by t & 1, and store to MEM_PAYLOAD_0 / 1.
+;;; (`ordered:` is a Geas macro-local label scoped independently per expansion.)
 ;;; Stack: [h, t, ...] -> [t, ...]
 #define %merkle_order(cd_off) {
     push $cd_off                            ; [off, h, t, ...]
@@ -750,7 +774,8 @@ ordered:                                    ; [left, right, t, ...]
     keccak256                               ; [h', ...]
 }
 
-;;; Generic hypertree Merkle level (non-last): [h, t, base, ...] -> [h', t', base, ...]
+;;; Generic Merkle level (non-last): [h, t, base, ...] -> [h', t', base, ...]
+;;; Precondition: `base` has word2 = word3 = 0, and t' < 2^32.
 #define %merkle_level(z, cd_off) {
     %merkle_pair($cd_off)                   ; [t', base, ...]
     dup2                                    ; [base, t', base, ...]
@@ -761,7 +786,8 @@ ordered:                                    ; [left, right, t, ...]
     %adrs_and_hash                          ; [h', t', base, ...]
 }
 
-;;; Last level of a hypertree Merkle path (z = height): t' is always 0; consumes [h, t, base] -> [root].
+;;; Last level of a hypertree Merkle path (z = height): consumes [h, t, base] -> [root].
+;;; Precondition: `base` has word2 = word3 = 0, and t < 2 (leaf < 2^z, so t' = t >> 1 = 0).
 #define %path_last_level(z, cd_off) {
     %merkle_order($cd_off)                  ; [t, base, ...]
     pop                                     ; [base, ...]
@@ -807,121 +833,62 @@ ordered:                                    ; [left, right, t, ...]
 ;;; MACROS: FORS ---------------------------------------------------------------
 ;;; ----------------------------------------------------------------------------
 
-;;; Advance precomputed FORS base address on stack: [b_z, ...] -> [b_(z+1), b_z, ...]
-#define %next_fors_base {
-    dup1                                    ; [b_z, b_z, ...]
-    push 1 << SH_WORD2                      ; [1<<32, b_z, b_z, ...]
-    add                                     ; [b_(z+1), b_z, ...]
-}
-
-;;; FORS tree body using precomputed b9..b0 on stack.
+;;; FORS tree body reusing %merkle_level(1..9).
 ;;; Combined-index invariant: `t` enters as `(c << 10) | idx` (0 <= idx < 2^10).
 ;;; At height z = 0..10, `t >> z == (c << (10 - z)) | (idx >> z)` (matching Spec.lean's
 ;;; forsNode index `c * 2^(10 - z) + (idx >> z)`), while `(t >> (z-1)) & 1` gives the
 ;;; sibling left/right bit for z = 1..10, and at z = 10 the shifted index is constant `c`.
 ;;;
-;;; Stack in:  [1:t, 2:b9, 3:b8, 4:b7, 5:b6, 6:b5, 7:b4, 8:b3, 9:b2, 10:b1, 11:b0, 12:h_msg, ...]
-;;; Stack out: [1:b9, 2:b8, 3:b7, 4:b6, 5:b5, 6:b4, 7:b3, 8:b2, 9:b1, 10:b0, 11:h_msg, ...]
-;;; (Levels 1..9 are unrolled because `geas` cannot parameterize `dup11..dup3`.)
+;;; Precondition: `fors_base` has word2 = word3 = 0.
+;;; Stack in:  [1:t, 2:fors_base, 3:h_msg, ...]
+;;; Stack out: [1:fors_base, 2:h_msg, ...]
 #define %fors_tree_body(c, base_off) {
-    ;; Level 0: hash FORS secret leaf (ADRS = b0 | t).
-    push $base_off                          ; [off, t, ...]
-    calldataload                            ; [sk, t, ...]
-    push MEM_PAYLOAD_0                      ; [0x2a, sk, t, ...]
-    mstore                                  ; [t, ...]
-    dup1                                    ; [t, t, ...]
-    dup12                                   ; [b0, t, t, ...]
-    or                                      ; [adrs, t, ...]
-    push MEM_ADRS                           ; [0x0a, adrs, t, ...]
-    mstore                                  ; [t, ...]
-    push HASH_LEN_STEP                      ; [0x3e, t, ...]
-    push 0                                  ; [0, 0x3e, t, ...]
-    keccak256                               ; [h, t, ...]
+    ;; Level 0: hash FORS secret leaf (ADRS = fors_base | t).
+    push $base_off                          ; [off, t, base, ...]
+    calldataload                            ; [sk, t, base, ...]
+    push MEM_PAYLOAD_0                      ; [0x2a, sk, t, base, ...]
+    mstore                                  ; [t, base, ...]
+    dup2                                    ; [base, t, base, ...]
+    dup2                                    ; [t, base, t, base, ...]
+    or                                      ; [adrs, t, base, ...]
+    push MEM_ADRS                           ; [0x0a, adrs, t, base, ...]
+    mstore                                  ; [t, base, ...]
+    push HASH_LEN_STEP                      ; [0x3e, t, base, ...]
+    push 0                                  ; [0, 0x3e, t, base, ...]
+    keccak256                               ; [h, t, base, ...]
 
-    ;; Level 1: t' = t >> 1, ADRS = b1 | t'
-    %merkle_pair($base_off + (N * 1))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup11                                   ; [b1, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 2: t' = t >> 1, ADRS = b2 | t'
-    %merkle_pair($base_off + (N * 2))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup10                                   ; [b2, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 3: t' = t >> 1, ADRS = b3 | t'
-    %merkle_pair($base_off + (N * 3))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup9                                    ; [b3, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 4: t' = t >> 1, ADRS = b4 | t'
-    %merkle_pair($base_off + (N * 4))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup8                                    ; [b4, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 5: t' = t >> 1, ADRS = b5 | t'
-    %merkle_pair($base_off + (N * 5))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup7                                    ; [b5, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 6: t' = t >> 1, ADRS = b6 | t'
-    %merkle_pair($base_off + (N * 6))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup6                                    ; [b6, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 7: t' = t >> 1, ADRS = b7 | t'
-    %merkle_pair($base_off + (N * 7))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup5                                    ; [b7, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 8: t' = t >> 1, ADRS = b8 | t'
-    %merkle_pair($base_off + (N * 8))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup4                                    ; [b8, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
-
-    ;; Level 9: t' = t >> 1, ADRS = b9 | t'
-    %merkle_pair($base_off + (N * 9))       ; [t', ...]
-    dup1                                    ; [t', t', ...]
-    dup3                                    ; [b9, t', t', ...]
-    or                                      ; [adrs, t', ...]
-    %adrs_and_hash                          ; [h, t', ...]
+    ;; Levels 1..9: reuse generic Merkle level ([h, t, base] -> [h', t', base]).
+    %merkle_level(1, $base_off + (N * 1))
+    %merkle_level(2, $base_off + (N * 2))
+    %merkle_level(3, $base_off + (N * 3))
+    %merkle_level(4, $base_off + (N * 4))
+    %merkle_level(5, $base_off + (N * 5))
+    %merkle_level(6, $base_off + (N * 6))
+    %merkle_level(7, $base_off + (N * 7))
+    %merkle_level(8, $base_off + (N * 8))
+    %merkle_level(9, $base_off + (N * 9))
 
     ;; Level 10 (last): t' is constant c; write root_c to MEM_LEAF_OUT + 20*c.
-    %merkle_order($base_off + (N * 10))     ; [t, ...]
-    pop                                     ; [...]
-    dup10                                   ; [b0, ...]
-    push (FORS_A << SH_WORD2) | $c          ; [adrs_lo, b0, ...]
-    or                                      ; [adrs, ...]
-    %adrs_and_hash                          ; [root_c, ...]
-    push MEM_LEAF_OUT + (N * $c)            ; [out, root_c, ...]
-    mstore                                  ; [...]
+    %merkle_order($base_off + (N * 10))     ; [t, base, ...]
+    pop                                     ; [base, ...]
+    dup1                                    ; [base, base, ...]
+    push (FORS_A << SH_WORD2) | $c          ; [adrs_lo, base, base, ...]
+    or                                      ; [adrs, base, ...]
+    %adrs_and_hash                          ; [root_c, base, ...]
+    push MEM_LEAF_OUT + (N * $c)            ; [out, root_c, base, ...]
+    mstore                                  ; [base, ...]
 }
 
 ;;; FORS tree c (0..16): extract 10-bit index c from h_msg, form t = (c << 10) | idx, run tree.
-;;; Stack: [1:b9, ..., 10:b0, 11:h_msg, ...] -> unchanged.
+;;; Stack: [1:fors_base, 2:h_msg, ...] -> unchanged.
 #define %fors_tree(c) {
-    dup11                                   ; [h_msg, ...]
-    push 256 - (FORS_A * ($c + 1))          ; [sh, h_msg, ...]
-    shr                                     ; [h_msg>>sh, ...]
-    push FORS_IDX_MASK                      ; [0x3ff, h_msg>>sh, ...]
-    and                                     ; [idx, ...]
-    push $c << FORS_A                       ; [c<<10, idx, ...]
-    or                                      ; [t, ...]
+    dup2                                    ; [h_msg, base, h_msg, ...]
+    push 256 - (FORS_A * ($c + 1))          ; [sh, h_msg, base, h_msg, ...]
+    shr                                     ; [h_msg>>sh, base, h_msg, ...]
+    push FORS_IDX_MASK                      ; [0x3ff, h_msg>>sh, base, h_msg, ...]
+    and                                     ; [idx, base, h_msg, ...]
+    push $c << FORS_A                       ; [c<<10, idx, base, h_msg, ...]
+    or                                      ; [t, base, h_msg, ...]
     %fors_tree_body($c, CD_SIG + SIG_FORS + (FORS_TREE_BYTES * $c))
 }
 
@@ -929,86 +896,55 @@ ordered:                                    ; [left, right, t, ...]
 ;;; MACROS: WOTS ---------------------------------------------------------------
 ;;; ----------------------------------------------------------------------------
 
-;;; Single step of the inline 15-step WOTS fallthrough ladder.
-;;; WARNING: exact byte sizes are hardcoded in REL_TABLE (step 0 = 9 B via PUSH0;
-;;; steps 1..14 = 10 B via PUSH1 j) and the ladder MUST immediately follow `pc; add; jump`.
-;;; Stack: [1:v, 2:REL_TABLE, 3:HASH_LEN_STEP, 4:MEM_PAYLOAD_0, 5:MEM_ADRS_W3_LO, 6:lo, 7:hi, ...]
-#define %inline_step(j) {
-    jumpdest                                ; [v, ...]
-    push $j                                 ; [j, v, ...]
-    dup6                                    ; [0x29, j, v, ...]
-    mstore8                                 ; [v, ...]
-    dup4                                    ; [0x2a, v, ...]
-    mstore                                  ; [...]
-    dup2                                    ; [0x3e, ...]
-    push 0                                  ; [0, 0x3e, ...]
-    keccak256                               ; [v', ...]
+;;; Single step of the shared 15-step WOTS fallthrough ladder.
+;;; Stack: [v, ret_pc, ...] -> [v', ret_pc, ...]
+#define %wots_step(j) {
+    push $j                                 ; [j, v, ret_pc, ...]
+    push MEM_ADRS_W3_LO                     ; [0x29, j, v, ret_pc, ...]
+    mstore8                                 ; [v, ret_pc, ...]
+    push MEM_PAYLOAD_0                      ; [0x2a, v, ret_pc, ...]
+    mstore                                  ; [ret_pc, ...]
+    push HASH_LEN_STEP                      ; [0x3e, ret_pc, ...]
+    push 0                                  ; [0, 0x3e, ret_pc, ...]
+    keccak256                               ; [v', ret_pc, ...]
 }
 
-#define %inline_chain_ladder {
-    %inline_step(0)
-    %inline_step(1)
-    %inline_step(2)
-    %inline_step(3)
-    %inline_step(4)
-    %inline_step(5)
-    %inline_step(6)
-    %inline_step(7)
-    %inline_step(8)
-    %inline_step(9)
-    %inline_step(10)
-    %inline_step(11)
-    %inline_step(12)
-    %inline_step(13)
-    %inline_step(14)
-    jumpdest                                ; [v_end, ...]
+;;; Call shared wots_chain for chain i, then store the finished chain end into MEM_LEAF_OUT + 20*i.
+;;; From the SWAR split: d[2k] = byte(12 + k, hi) (at dup4), d[2k + 1] = byte(12 + k, lo) (at dup3).
+;;; Stack: [lo, hi, ...] -> unchanged.
+#define %wots_even(i, k) {
+    push $i                                 ; [i, lo, hi, ...]
+    push MEM_ADRS_W2_LO                     ; [0x25, i, lo, hi, ...]
+    mstore8                                 ; [lo, hi, ...]
+    push @done                              ; [ret, lo, hi, ...]
+    push MEM_WOTS_BUF + (N * $i)            ; [src, ret, lo, hi, ...]
+    mload                                   ; [v, ret, lo, hi, ...]
+    dup4                                    ; [hi, v, ret, lo, hi, ...]
+    push WOTS_DIGIT_BYTE0 + $k              ; [12+k, hi, v, ret, lo, hi, ...]
+    byte                                    ; [d, v, ret, lo, hi, ...]
+    jump @wots_chain                        ; [d, v, ret, lo, hi, ...]
+done:                                       ; [v_end, lo, hi, ...]
+    push MEM_LEAF_OUT + (N * $i)            ; [out, v_end, lo, hi, ...]
+    mstore                                  ; [lo, hi, ...]
 }
 
-;;; Load chain i start value from MEM_WOTS_BUF and dup REL_TABLE on top.
-;;; Stack in:  [1:REL_TABLE, 2:HASH_LEN_STEP, 3:MEM_PAYLOAD_0, 4:MEM_ADRS_W3_LO, 5:lo, 6:hi, ...]
-;;; Stack out: [1:REL_TABLE, 2:v, 3:REL_TABLE, 4:HASH_LEN_STEP, 5:MEM_PAYLOAD_0, 6:MEM_ADRS_W3_LO, 7:lo, 8:hi, ...]
-#define %wots_load(i) {
-    push MEM_WOTS_BUF + (N * $i)            ; [src, ...]
-    mload                                   ; [v, ...]
-    dup2                                    ; [REL_TABLE, v, ...]
+#define %wots_odd(i, k) {
+    push $i                                 ; [i, lo, hi, ...]
+    push MEM_ADRS_W2_LO                     ; [0x25, i, lo, hi, ...]
+    mstore8                                 ; [lo, hi, ...]
+    push @done                              ; [ret, lo, hi, ...]
+    push MEM_WOTS_BUF + (N * $i)            ; [src, ret, lo, hi, ...]
+    mload                                   ; [v, ret, lo, hi, ...]
+    dup3                                    ; [lo, v, ret, lo, hi, ...]
+    push WOTS_DIGIT_BYTE0 + $k              ; [12+k, lo, v, ret, lo, hi, ...]
+    byte                                    ; [d, v, ret, lo, hi, ...]
+    jump @wots_chain                        ; [d, v, ret, lo, hi, ...]
+done:                                       ; [v_end, lo, hi, ...]
+    push MEM_LEAF_OUT + (N * $i)            ; [out, v_end, lo, hi, ...]
+    mstore                                  ; [lo, hi, ...]
 }
 
-;;; Dispatch chain i into %inline_chain_ladder using digit byte (12 + k) from top-of-stack word,
-;;; then store the finished chain end into MEM_LEAF_OUT + 20*i.
-;;; Stack in: [word (hi or lo), REL_TABLE, v, ...] -> [...]
-#define %wots_run_and_store(i, k) {
-    ;; Double byte: inner `byte` reads digit d = word[12+k]; outer `byte` reads REL_TABLE[d].
-    push WOTS_DIGIT_BYTE0 + $k              ; [12+k, word, REL_TABLE, v, ...]
-    byte                                    ; [d, REL_TABLE, v, ...]
-    byte                                    ; [rel_off, v, ...]
-    pc                                      ; [pc, rel_off, v, ...]
-    add                                     ; [target, v, ...]
-    jump                                    ; [v, ...]
-    %inline_chain_ladder                    ; [v_end, ...]
-    push MEM_LEAF_OUT + (N * $i)            ; [out, v_end, ...]
-    mstore                                  ; [...]
-}
-
-;;; Inline WOTS chains (even: digit from hi at dup8; odd: digit from lo at dup7).
-#define %wots_inline_even(i, k) {
-    push $i                                 ; [i, ...]
-    push MEM_ADRS_W2_LO                     ; [0x25, i, ...]
-    mstore8                                 ; [...]
-    %wots_load($i)                          ; [REL_TABLE, v, ...]
-    dup8                                    ; [hi, REL_TABLE, v, ...]
-    %wots_run_and_store($i, $k)             ; [...]
-}
-
-#define %wots_inline_odd(i, k) {
-    push $i                                 ; [i, ...]
-    push MEM_ADRS_W2_LO                     ; [0x25, i, ...]
-    mstore8                                 ; [...]
-    %wots_load($i)                          ; [REL_TABLE, v, ...]
-    dup7                                    ; [lo, REL_TABLE, v, ...]
-    %wots_run_and_store($i, $k)             ; [...]
-}
-
-#define %wots_inline_pair(k) {
-    %wots_inline_even(2 * $k, $k)
-    %wots_inline_odd(2*$k + 1, $k)
+#define %wots_pair(k) {
+    %wots_even(2 * $k, $k)
+    %wots_odd(2*$k + 1, $k)
 }

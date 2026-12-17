@@ -79,3 +79,24 @@ We define and prove strong unforgeability but none of the [BUFF properties](http
 We do not make any claims about security of the scheme with respect to such properties. For instance, an attacker can
 use a collision search to break MBS (one of the BUFF properties) with effort significantly below `2^100`. Applications
 that need such properties must get them in another way, e.g., by applying the paper's BUFF transform.
+
+## Quantum adversaries
+
+[`Statements/QuantumSecurity.lean`](Statements/QuantumSecurity.lean) states single-user and multi-user
+unforgeability theorems for [`Spec.scheme`](Scheme/Spec.lean) in the quantum random permutation
+model (QRPM).
+
+The [quantum SUF-CMA game](Model/Quantum/SufCma.lean) mirrors the [classical game](Model/SufCma.lean):
+one uniform permutation `π` of the 1,600-bit Keccak state serves key generation, signing,
+verification, and the adversary (for an ideal permutation, not Keccak-f[1600] itself), and each
+of `numUsers` users samples its seed independently from `scheme.sampleSeed`. In each
+[permutation round](Model/Quantum/RandomPermutationModel.lean) the adversary queries `P` slots in
+parallel, with XOR response registers. The direction (forward `π` or inverse `π⁻¹`) of each slot
+can be chosen in superposition, independently of the other slots. Signing requests are classical
+(every request counts, including repeats and `none`).
+The winning run must meet both the work budget `q` and the signing cap for the forged user.
+
+* Single-user `{.direct}` counts only quantum rounds. Signing requests are limited separately.
+* Multi-user `{.direct, .sign}` counts each quantum round and each signing request to **any**
+  user as one unit of `q`. Only the forged user has a separate signing cap. For `P ≥ 1`, `P · q`
+  therefore bounds the number of parallel query slots, not the number of quantum gates.

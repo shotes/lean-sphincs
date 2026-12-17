@@ -59,6 +59,22 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanSphincs.seedRecoveryAutomatedUsers
 
+/-- info: 'leanSphincs.qrpmUnforgeabilityStandard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.qrpmUnforgeabilityStandard
+
+/-- info: 'leanSphincs.qrpmUnforgeabilityAutomated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.qrpmUnforgeabilityAutomated
+
+/-- info: 'leanSphincs.multiUserQrpmUnforgeabilityStandard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.multiUserQrpmUnforgeabilityStandard
+
+/-- info: 'leanSphincs.multiUserQrpmUnforgeabilityAutomated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.multiUserQrpmUnforgeabilityAutomated
+
 open Lean in
 run_cmd do
   let env ← getEnv

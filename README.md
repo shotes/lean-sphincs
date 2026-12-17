@@ -15,7 +15,7 @@ A stateless hash-based signature scheme for Ethereum, with a Lean 4 proof of its
 | Signature        | 6,772 B                                                                |
 | Keys             | 40 B public key, 32 B secret seed                                      |
 | Message          | 40 B                                                                   |
-| EVM execution    | ~76.5k gas on Prague (warm call, 76,468–76,546 measured; 900 Keccak-256 calls) |
+| EVM execution    | ~80.9k gas on Prague (warm call, 80,827–80,905 measured; 900 Keccak-256 calls) |
 | EVM calldata     | 469,912 gas floor (after Glamsterdam; absorbs execution)               |
 
 A signing limit counts every signing request for the key of the forgery, including repeated requests and

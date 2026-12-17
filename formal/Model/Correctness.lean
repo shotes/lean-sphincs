@@ -28,10 +28,11 @@ namespace leanSphincs.Model
 
 variable {Seed PublicKey SecretKey Message Signature : Type}
 
-/-- The correctness game: the adversary queries coins, `π` and `π⁻¹` and chooses a seed and a
-message; then key generation from that seed, the signer on that message, and the verifier on the
-message and the signature. The game rejects when the signer returns no signature. It returns whether
-it accepts and the number of calls of `π` and `π⁻¹` made by the adversary. -/
+/-- The correctness game: the adversary queries coins, `π` and `π⁻¹`, and then chooses a seed and a
+message. The game generates a key pair from that seed, signs the message with the secret key, and
+verifies the resulting signature under the public key. It accepts if the signer returns a signature
+and the verifier accepts it. It returns whether it accepts and the number of calls of `π` and `π⁻¹`
+made by the adversary. -/
 noncomputable def correctnessGame (scheme : SignatureScheme Seed PublicKey SecretKey Message Signature)
     (adversary : OracleComp RandomPermutationOracles (Seed × Message)) :
     OracleComp RandomPermutationOracles (Bool × ℕ) := do

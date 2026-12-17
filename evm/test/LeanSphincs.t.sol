@@ -79,7 +79,7 @@ contract LeanSphincsTest {
         uint256 used;
         (ok, used) = run(cd);
         require(ok);
-        require(used <= 76_800, "warm execution gas exceeded regression bound");
+        require(used <= 81_200, "warm execution gas exceeded regression bound");
         emit log_named_uint(string.concat(label, ": signature bytes"), sig.length);
         emit log_named_uint(string.concat(label, ": calldata bytes"), cd.length);
         emit log_named_uint(string.concat(label, ": execution gas (call, warm)"), used);
@@ -424,12 +424,7 @@ contract LeanSphincsTest {
         reverted(new bytes(0x63), "0x63-byte calldata did not revert");
 
         // Wrong selector with valid head length
-        bytes memory badSel = new bytes(0x64);
-        badSel[0] = 0xde;
-        badSel[1] = 0xad;
-        badSel[2] = 0xbe;
-        badSel[3] = 0xef;
-        reverted(badSel, "wrong selector did not revert");
+        reverted(bytes.concat(bytes4(0xdeadbeef), new bytes(0x60)), "wrong selector did not revert");
 
         // Shared canonical prefix: pk (40B zero) + message (40B zero)
         bytes memory pkMsg = bytes.concat(
