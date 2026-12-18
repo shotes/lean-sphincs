@@ -19,8 +19,8 @@ Pass `GEAS=geas` if pinned `geas v0.3.3` is already on your `PATH`.
 | --- | --- |
 | [asm/main.eas](asm/main.eas) | Standalone verifier runtime (`.selector(...)` Solidity ABI) |
 | [asm/ctor.eas](asm/ctor.eas) | Minimal 18-byte non-payable constructor (`#bytes code: .assemble("main.eas")`) |
-| [bytecode/leansphincs.hex](bytecode/leansphincs.hex) | Deployed runtime bytecode (`10,490` bytes, plain hex) |
-| [bytecode/leansphincs_initcode.hex](bytecode/leansphincs_initcode.hex) | Creation bytecode (`10,508` bytes = constructor + runtime, for `CREATE` / `CREATE2`) |
+| [bytecode/leansphincs.hex](bytecode/leansphincs.hex) | Deployed runtime bytecode (`10,487` bytes, plain hex) |
+| [bytecode/leansphincs_initcode.hex](bytecode/leansphincs_initcode.hex) | Creation bytecode (`10,505` bytes = constructor + runtime, for `CREATE` / `CREATE2`) |
 | [src/ILeanSphincs.sol](src/ILeanSphincs.sol) | Pure external Solidity interface (`STATICCALL`) matching `bytecode/leansphincs.hex` |
 | [src/LeanSphincs.sol](src/LeanSphincs.sol) | Constants and codehash validation helpers pinning `RUNTIME_CODEHASH` (`isValidVerifier`, `requireValidVerifier`) |
 | [test/LeanSphincs.t.sol](test/LeanSphincs.t.sol) | Foundry suite testing vectors, bit flips, ABI edge cases, constructor/`CREATE2`, and library helpers |
@@ -39,8 +39,8 @@ Selector: `0xde8f50a1` (computed in `asm/main.eas` via `.selector("verify(bytes,
 - `message` is the 40-byte message.
 - `sig` is the 6,772-byte signature `R || FORS || 3 × (WOTS+C || Merkle path)`.
 - Invalid inputs (wrong lengths under valid Solidity ABI — including zero-offset empty arguments — off-sum codeword, or root mismatch) return ABI `false` (32 zero bytes).
-- Malformed calldata (non-zero `callvalue`, wrong selector, overflowing/truncated offsets or lengths) reverts, as do non-canonical offsets (`!= (0x60, 0xc0, 0x120)`) or non-zero ABI padding (`0xac..0xc4`, `0x10c..0x124`, `0x1bb8..0x1bc4`) for valid `40 / 40 / 6,772`-byte lengths. Solidity callers (`ILeanSphincs.verify`, `abi.encodeCall`) always emit canonical offsets and zero padding; raw forwarders must not pass deduplicated/reordered tails or dirty padding.
-- Any `calldatasize >= 7,096` with all-zero padding in bytes `7,096..7,108` is accepted. Although the reference signer is deterministic, multiple distinct signatures can verify for the same `(pk, message)`; callers needing replay protection must bind and consume a domain-separated nonce or action ID inside `message` rather than keying on `sig` or raw calldata.
+- **Canonical `abi.encodeCall` only** for valid `40 / 40 / 6,772`-byte lengths: calldata must be exactly `7,108` bytes (`0x1bc4`) with canonical offsets `(0x60, 0xc0, 0x120)` and all-zero ABI padding (`0xac..0xc4`, `0x10c..0x124`, `0x1bb8..0x1bc4`). Malformed calldata (non-zero `callvalue`, wrong selector, overflowing/truncated offsets or lengths), non-canonical offsets, dirty ABI padding, truncated tail padding (`7,096..7,107` B), and trailing bytes (`> 7,108` B) all revert. Standard Solidity callers (`ILeanSphincs.verify`, `abi.encodeCall`) always emit this exact 7,108-byte canonical encoding; raw forwarders must not pass deduplicated/reordered tails, dirty padding, truncated tails, or trailing bytes.
+- Calldata for any verified `(pk, message, sig)` is therefore strictly unique and non-malleable. However, although the reference signer is deterministic, multiple distinct signatures can still verify for the same `(pk, message)`; callers needing replay protection must bind and consume a domain-separated nonce or action ID inside `message` rather than keying on `sig` or raw calldata.
 
 ### Calling from Solidity
 

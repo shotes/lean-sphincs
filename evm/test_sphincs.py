@@ -1,4 +1,5 @@
 """Tests of the reference signer's input checks and search bounds: `python3 -m unittest discover -s evm`."""
+from contextlib import contextmanager
 import unittest
 from unittest.mock import patch
 
@@ -66,14 +67,16 @@ class SigningBoundaryTests(unittest.TestCase):
     def test_randomizer_exhaustion_propagates_to_sign(self):
         key = (b"", b"", b"", b"", sphincs.STANDARD, [], [])
         outside_standard = 1 << (sum(sphincs.LAYERS[:2]) + sphincs.STANDARD)
+        r0 = bytes(range(1, sphincs.N + 1))
+        r1 = ((int.from_bytes(r0, "big") + 1) % (1 << (8 * sphincs.N))).to_bytes(sphincs.N, "big")
         with (
             patch.object(sphincs, "ATTEMPTS", 2),
-            patch.object(sphincs, "keccak256", return_value=bytes(32)),
+            patch.object(sphincs, "keccak256", return_value=r0 + bytes(32 - sphincs.N)),
             patch.object(sphincs, "digest", return_value=(outside_standard, [])) as seen,
             patch.object(sphincs, "fors_sign", side_effect=AssertionError("unexpected FORS signing")),
         ):
             self.assertIsNone(sphincs.sign(key, bytes(sphincs.MSG_LEN)))
-        self.assertEqual(seen.call_count, 2)
+        self.assertEqual([call.args[0] for call in seen.call_args_list], [r0, r1])
 
     def test_wots_exhaustion_propagates_at_each_layer(self):
         key = (b"", b"", b"", b"", sphincs.STANDARD, [], [])
@@ -92,13 +95,12 @@ class SigningBoundaryTests(unittest.TestCase):
                     self.assertIsNone(sphincs.sign(key, bytes(sphincs.MSG_LEN)))
                 self.assertEqual(wots.call_count, layer + 1)
 
-    def test_unmocked_keygen_sign_verify_roundtrip(self):
-        """Exercise real unmocked keygen/sign/verify serialization with compact tree parameters."""
+    @staticmethod
+    @contextmanager
+    def _compact_scheme():
         layers = (1, 1, 2)
         k, a, v, t = 2, 2, 4, 30
         sig_len = sphincs.N + k * (a + 1) * sphincs.N + sum(4 + v * sphincs.N + h * sphincs.N for h in layers)
-        seed = bytes([9]) * sphincs.SEED_LEN
-        msg = bytes(range(sphincs.MSG_LEN))
         orig_digest = sphincs.digest
 
         def compact_digest(r, p, root, m):
@@ -117,6 +119,13 @@ class SigningBoundaryTests(unittest.TestCase):
             SIG=sig_len,
             digest=compact_digest,
         ):
+            yield sig_len
+
+    def test_unmocked_keygen_sign_verify_roundtrip(self):
+        """Exercise real unmocked keygen/sign/verify serialization with compact tree parameters."""
+        seed = bytes([9]) * sphincs.SEED_LEN
+        msg = bytes(range(sphincs.MSG_LEN))
+        with self._compact_scheme() as sig_len:
             for profile in (sphincs.STANDARD, sphincs.AUTOMATED):
                 with self.subTest(profile=profile):
                     pk, sk = sphincs.keygen(seed, profile)
@@ -128,6 +137,44 @@ class SigningBoundaryTests(unittest.TestCase):
                     self.assertTrue(sphincs.verify(pk, msg, sig))
                     self.assertFalse(sphincs.verify(pk, msg[::-1], sig))
                     self.assertFalse(sphincs.verify(pk, msg, sig[:-1] + bytes([sig[-1] ^ 1])))
+
+    def test_sign_takes_first_randomizer(self):
+        """sign() tries R0 first and returns a signature starting with R0 when R0 lands."""
+        P, prf, root = bytes([1]) * sphincs.N, bytes([2]) * 32, bytes([3]) * sphincs.N
+        msg = bytes(range(sphincs.MSG_LEN))
+        expected_r0 = sphincs.keccak256(prf + P + sphincs.FRAME + msg)[:sphincs.N]
+        value = bytes(sphincs.N)
+        levels = [[value, value]] * sphincs.LAYERS[0] + [[value]]
+        kept = [[value, value]] * sphincs.STANDARD + [[value]]
+        surrogates = [value] * (sphincs.LAYERS[2] - sphincs.STANDARD)
+        key = (bytes(sphincs.SEED_LEN), P, prf, root, sphincs.STANDARD, kept, surrogates)
+        with (
+            patch.object(sphincs, "digest", return_value=(0, [])) as seen,
+            patch.object(sphincs, "fors_sign", return_value=(value, b"fors")),
+            patch.object(sphincs, "wots_sign", return_value=b"wots"),
+            patch.object(sphincs, "wots_pk", return_value=value),
+            patch.object(sphincs, "merkle", return_value=levels),
+        ):
+            sig = sphincs.sign(key, msg)
+        self.assertIsNotNone(sig)
+        self.assertEqual([call.args[0] for call in seen.call_args_list], [expected_r0])
+        self.assertEqual(sig[:sphincs.N], expected_r0)
+
+        with self._compact_scheme() as sig_len:
+            pk, sk = sphincs.keygen(bytes([9]) * sphincs.SEED_LEN, sphincs.STANDARD)
+            _, P, prf, root, b, _, _ = sk
+            j = 0
+            while True:
+                m_first = b"first" + bytes(sphincs.MSG_LEN - 9) + j.to_bytes(4, "big")
+                r0 = sphincs.keccak256(prf + P + sphincs.FRAME + m_first)[:sphincs.N]
+                if sphincs.position(sphincs.digest(r0, P, root, m_first)[0], 2)[1] < 2**b:
+                    break
+                j += 1
+            sig = sphincs.sign(sk, m_first)
+            self.assertIsNotNone(sig)
+            self.assertEqual(len(sig), sig_len)
+            self.assertEqual(sig[:sphincs.N], r0)
+            self.assertTrue(sphincs.verify(pk, m_first, sig))
 
 
 if __name__ == "__main__":

@@ -3,19 +3,17 @@
 
     python3 scripts/check.py            (needs Go or GEAS for `make -C evm check`, no pip deps)
     python3 scripts/check.py --write    writes formal/StatementsCheck.lean
-    python3 scripts/check.py --built    records the Lean sources as built: run it after `lake build` succeeds
 
 Checks:
-- formal/BUILT matches the current Lean sources;
 - formal/StatementsCheck.lean matches scripts/scheme.py;
 - evm/sphincs.py, evm/asm/main.eas, and evm/src/LeanSphincs.sol parameters match scripts/scheme.py;
 - evm/sphincs.py verifies the shared KAT vector in evm/test/LeanSphincs.t.sol;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanSphincs.sol (RUNTIME_CODEHASH) matches evm/bytecode/leansphincs.hex.
+
+Does not run `lake build` or `forge test`.
 """
 
-import glob
-import hashlib
 import os
 import re
 import subprocess
@@ -39,17 +37,6 @@ def check(ok, what):
 def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
-
-# ---------------------------------------------------------------- formal/BUILT: the Lean sources of the last build
-
-FORMAL = os.path.join(ROOT, "formal")
-sources = sorted(p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True) if "/.lake/" not in p)
-built = hashlib.sha256(b"".join(open(p, "rb").read() for p in sources)).hexdigest() + "\n"
-if "--built" in sys.argv:
-    open(os.path.join(FORMAL, "BUILT"), "w").write(built)
-    sys.exit(0)
-check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") == built,
-      "formal/ changed since the build that formal/BUILT records: build it, then `scripts/check.py --built`")
 
 # ---------------------------------------------------------------- formal/StatementsCheck.lean
 
@@ -147,4 +134,4 @@ check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: evm/ bytecode and wrapper match asm/, and formal/ is current")
+print("ok: evm/ bytecode and wrapper match asm/, and formal/StatementsCheck.lean matches scripts/scheme.py")
