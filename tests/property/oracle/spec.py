@@ -41,6 +41,8 @@
 #     signlength <P> <prf> <root> <m>               `refused` or `signed`: `sphincs.sign` on a message of any length.
 #                                                   It refuses with `None`.
 #     signnumbered <P> <prf> <root> <b> <m>         A signature of a key whose top nodes are numbered.
+#     signlayernumbered <P> <prf> <root> <b> <index> <M>
+#                                                   The top layer of such a key at `index`, signing `M`.
 #     signanylength <S> <b> <m>                     `<pk> <sig> <at its length> <as it stands>`: `sphincs.sign` with
 #                                                   `MSG_LEN` the length of `m`, then `sphincs.verify` on it with
 #                                                   that `MSG_LEN`, and as it stands, `true` or `false` each.
@@ -202,13 +204,22 @@ def signed_randomizer(P, prf, root, b, m, first=None):
         sphincs.keccak256 = keccak256
 
 
-def sign_numbered(P, prf, root, b, m):
-    """A signature of `sphincs.sign` for a key by hand that keeps `2^b` top leaves, with a top path to read.
-
-    The node of its kept subtree at height `z` and index `i` is `z` in two bytes and `i` in sixteen, and a
-    surrogate is `ffff` and its number."""
+def numbered_key(P, prf, root, b):
+    """A key by hand that keeps `2^b` top leaves: the node of its kept subtree at height `z` and index `i`
+    is `z` in two bytes and `i` in `N - 2`, and a surrogate is `ffff` and its number."""
     surrogates = [b"\xff\xff" + j.to_bytes(N - 2, "big") for j in range(LAYERS[2] - b)]
-    return sphincs.sign((bytes(32), P, prf, root, b, [NumberedLevel(z) for z in range(b)], surrogates), m)
+    return bytes(32), P, prf, root, b, [NumberedLevel(z) for z in range(b)], surrogates
+
+
+def sign_numbered(P, prf, root, b, m):
+    """A signature of `sphincs.sign` for a key by hand that keeps `2^b` top leaves, with a top path to read."""
+    return sphincs.sign(numbered_key(P, prf, root, b), m)
+
+
+def sign_layer_numbered(P, prf, root, b, index, M):
+    """The top layer of `sphincs.sign` at `index`, and the root it signs at the layer above."""
+    sig, root2 = sign_layer(numbered_key(P, prf, root, b), int(index), 2, unhex(M))
+    return tohex(sig) + "\t" + tohex(root2)
 
 
 def sign_length(P, prf, root, m):
@@ -392,6 +403,8 @@ def answer(words):
             return tohex(signed_randomizer(unhex(P), unhex(prf), unhex(root), int(b), unhex(m), first))
         case ["signnumbered", P, prf, root, b, m]:
             return tohex(sign_numbered(unhex(P), unhex(prf), unhex(root), int(b), unhex(m)))
+        case ["signlayernumbered", P, prf, root, b, index, M]:
+            return sign_layer_numbered(unhex(P), unhex(prf), unhex(root), int(b), int(index), M)
         case ["signanylength", S, b, m]:
             return sign_any_length(unhex(S), int(b), unhex(m))
         case ["signlength", P, prf, root, m]:

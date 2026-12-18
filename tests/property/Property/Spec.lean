@@ -185,7 +185,10 @@ def secretsOf (oracle : Oracle) : Property IO := propertyM do
   let P ← forAllWith hex genP
   let S ← forAllWith hex genSeed
   let address ← forAllWith hex (genBytesN 22)
-  let count ← forAll (Gen.frequency [(12, Gen.nat (.linear 0 80)), (1, pure V), (1, pure (2 ^ A))])
+  -- `onBlock` secrets end on a block of SHAKE256: 102 at `N = 20`, 2,040 bytes, 15 blocks of 136.
+  let onBlock := 3 * (136 / Nat.gcd 136 N)
+  let count ← forAll (Gen.frequency [(12, Gen.nat (.linear 0 80)), (1, pure V), (1, pure (2 ^ A)),
+    (1, Gen.element [onBlock, onBlock + 1])])
   pure do
     cover 1 "nothing is read" (count = 0)
     cover 15 "more than a block is read" (count * N > 136)
@@ -777,6 +780,39 @@ def signLengths (oracle : Oracle) : Property IO := propertyM do
     | .error _ => failWith s!"the specification hashes a message of {length} bytes"
     (← oracle.ask ["signlength", hex P, hex prf, hex root, hex m]) === "refused"
 
+/-- The top layer of a signature at the two profiles, where the key's nodes are numbered.
+
+The key is made by hand with `2^b` kept top leaves, and its top leaf is small enough that a short list of
+numbered nodes holds every sibling.  This runs the specification's top layer at `b = 10` and `b = 20` and
+compares the one-time signature and the path with `sphincs.sign`'s top layer. -/
+def topLayer (oracle : Oracle) : Property IO := propertyM do
+  let P ← forAllWith hex genHash
+  let prf ← forAllWith hex (genBytesN 32)
+  let root ← forAllWith hex genHash
+  let b ← forAll (Gen.element [Profile.standard.b, Profile.automated.b])
+  let leaf ← forAll (Gen.frequency [
+    (3, Gen.element [0, 1, 2, 3]),
+    (2, if b = Profile.standard.b then Gen.element [2 ^ Profile.standard.b - 1] else Gen.element [7])])
+  let lower := (LAYERS.take 2).sum
+  let low ← forAll (genNatBits lower)
+  let M ← forAllWith hex genHash
+  pure do
+    let index := leaf * 2 ^ lower + low
+    let count := max 8 (leaf + 1)
+    let S := List.replicate 32 0
+    let kept := (List.range b).map fun z => (List.range count).map fun i => be 2 z ++ be (N - 2) i
+    let surrogates := (List.range (LAYERS.getD 2 0 - b)).map fun j => [0xFF, 0xFF] ++ be (N - 2) j
+    let sk : SecretKey := ⟨S, P, prf, root, b, kept, surrogates⟩
+    let some (sig, root2) := run (signLayer sk index 2 M) | failWith "the specification gave no signature"
+    sameText "the top layer and the root" (hex sig ++ "\t" ++ hex root2)
+      (← oracle.ask ["signlayernumbered", hex P, hex prf, hex root, toString b, toString index, hex M])
+    sig.length === 4 + V * N + LAYERS.getD 2 0 * N
+    root2 === root
+    cover 25 "the standard profile" (b = Profile.standard.b)
+    cover 25 "the automated profile" (b = Profile.automated.b)
+    cover 5 "the top leaf is all ones of the standard profile"
+      (b = Profile.standard.b && leaf + 1 = 2 ^ b)
+
 /-- One layer of a signature: the one-time signature, the siblings, and the root that the layer above signs. -/
 def layerSignature (oracle : Oracle) : Property IO := propertyM do
   let seed ← forAll (Gen.integral (.constant 0 3))
@@ -1111,6 +1147,8 @@ def main (args : List String) : IO UInt32 := do
       (((topPath oracle).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 20),
     ("a message of another length is refused by both signers",
       (((signLengths oracle).withTests cases).withCoverFrom long).withShrinks 20),
+    ("the top layer of a signature at the two profiles",
+      ((topLayer oracle).withTests (few 10)).withCoverFrom (fewOf long 10)),
     ("one layer of a signature", ((layerSignature oracle).withTests (few 5)).withShrinks 4),
     ("the verifier, and its cost",
       (((verified oracle model).withTests (few 2)).withCoverFrom (fewOf long 2)).withShrinks 4),
