@@ -323,7 +323,8 @@ def decode (selector calldata : List UInt8) : Option (List (Nat × List UInt8)) 
 inductive Verdict where
   /-- Call data that the ABI decoder of Solidity does not read: the call reverts. -/
   | malformed
-  /-- An argument of another length than a key, a message or a signature: the call returns false. -/
+  /-- An argument of another length than a key, a message or a signature: the call reverts (since pull request
+  #138; it returned false before). -/
   | wrongLength
   /-- The three lengths are right and an offset is not the one of `abi.encodeCall`: the call reverts. -/
   | otherOffsets
@@ -337,8 +338,8 @@ inductive Verdict where
 
 /-- The verdict of evm/README.md on call data sent without value.
 
-A key, a message and a signature are verified in the call data of `abi.encodeCall` alone: its offsets, its size
-and its zero padding. -/
+A key, a message and a signature are verified in the call data of `abi.encodeCall` alone: its lengths, its
+offsets, its size and its zero padding.  Every other call data reverts. -/
 def verdictOf (selector calldata : List UInt8) : Verdict :=
   match decode selector calldata with
   | some [(pkAt, pk), (mAt, m), (sigAt, sig)] =>

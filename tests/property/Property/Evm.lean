@@ -135,11 +135,7 @@ def answersAsSpec (oracle : Oracle) (selector : List UInt8) (bound : Option Nat)
     cover 2 "a signature, cut in its padding" (signed && sized' && calldata.length < calldataBytes)
     cover 2 "a signature, with bytes after its padding" (signed && sized' && calldata.length > calldataBytes)
     match verdict with
-    | .malformed | .otherOffsets | .otherSize | .dirtyPadding => reverts result
-    | .wrongLength =>
-      result.status === "ok"
-      result.output === word 0
-      result.inputs.length === 0
+    | .malformed | .wrongLength | .otherOffsets | .otherSize | .dirtyPadding => reverts result
     | .verifies pk m sig =>
       let (lean, calls) := runLogged (verify pk m sig)
       let leanInputs ← hashInputs calls
@@ -481,8 +477,9 @@ def genOtherLength (length : Nat) : Gen Nat :=
     (1, Gen.nat (.linear 0 300))]
 
 /-- A signature of the key with one argument, two or three at another length, in the encoding of `abi.encodeCall`:
-the bytes of the argument cut, or followed by others.  The specification, `sphincs.py` and the verifier refuse it,
-and none runs a hash.  The Foundry test has ten such calls, of lengths 0, 39, 41, 6,771 and 6,773. -/
+the bytes of the argument cut, or followed by others.  The specification and `sphincs.py` refuse it, the verifier
+reverts (since pull request #138; it returned false before), and none runs a hash.  The Foundry test has ten such
+calls, of lengths 0, 39, 41, 6,771 and 6,773. -/
 def otherLengths (oracle : Oracle) (selector : List UInt8) (bound : Option Nat) : Property IO := propertyM do
   let key ← forAll genKey
   let m ← forAllWith hex genMessage
@@ -510,9 +507,7 @@ def otherLengths (oracle : Oracle) (selector : List UInt8) (bound : Option Nat) 
     (← hashInputs calls).length === 0
     (← oracle.ask ["verify", hex triple.pk, hex triple.m, hex triple.sig]) === "false\t-"
     let result ← callVerifier oracle (encode selector triple .canonical)
-    result.status === "ok"
-    result.output === word 0
-    result.inputs.length === 0
+    reverts result
     withinBound result bound
 
 /-- A byte of the selector whose eight bits are flipped one at a time, or wei sent with the call. -/
@@ -841,16 +836,12 @@ def gasExtremes (oracle : Oracle) (valid : List UInt8) (bound : Nat) : Property 
 def heldToVerdict (selector calldata : List UInt8) (result : Result) (what : String) : TestT IO Unit := do
   annotate what
   match verdictOf selector calldata with
-  | .malformed | .otherOffsets | .otherSize | .dirtyPadding => reverts result
-  | .wrongLength =>
-    result.status === "ok"
-    result.output === word 0
-    result.inputs.length === 0
+  | .malformed | .wrongLength | .otherOffsets | .otherSize | .dirtyPadding => reverts result
   | .verifies .. => failWith s!"{what}: the call still holds a key, a message and a signature"
 
 /-- A valid call with each bit flipped alone, of the selector, the three offsets, the three lengths and the three
-paddings: 2,048 calls.  Each is answered as evm/README.md says: it reverts, or returns false when the bit makes a
-length that the call data holds.  None runs a hash. -/
+paddings: 2,048 calls.  Each is answered as evm/README.md says: since pull request #138 every one reverts, a bit
+that makes a length the call data holds too, where the call returned false before.  None runs a hash. -/
 def envelopeBits (oracle : Oracle) (selector valid : List UInt8) : Property IO := propertyM do
   pure do
     let lengths := [2 * N, MSG_LEN, SIG]
@@ -867,9 +858,9 @@ def envelopeBits (oracle : Oracle) (selector valid : List UInt8) : Property IO :
           heldToVerdict selector calldata result s!"bit {bit} of byte {first + position}"
           calls := calls + 1
           if result.status == "ok" then refused := refused + 1
-    annotate s!"{calls} calls, {refused} of them returned false"
+    annotate s!"{calls} calls, {refused} of them returned"
     calls === 8 * (4 + 6 * 32 + ((List.range 3).map fun field => (paddingOf field).2).sum)
-    ensure (refused > 0 && refused < calls) "the bits either all revert or all return false"
+    refused === 0
 
 /-- A valid call at every other size reverts, and runs no hash: cut at each length of its first 400 bytes and of
 its last 80, and followed by 1 to 8 bytes, zero or not, or by 50,000.  Before pull request #128 it was accepted
@@ -898,8 +889,9 @@ def everyLength (oracle : Oracle) (selector valid : List UInt8) : Property IO :=
 
 /-- A key and a message inside the bytes of the signature: the signature is the first tail, and the offsets of
 the other two point into it, at words that say 40 or another length.  The ABI decoder of Solidity reads the three,
-so the call reverts for its offsets when the lengths are right, and returns false when one is not; no hash is
-run.  The call data is 6,904 bytes, or padded with zeros to the 7,108 that the quick path asks for. -/
+so the call reverts: for its offsets when the lengths are right, and for a length when one is not (since pull
+request #138; it returned false before).  No hash is run.  The call data is 6,904 bytes, or padded with zeros to
+the 7,108 that the quick path asks for. -/
 def nested (oracle : Oracle) (selector : List UInt8) : Property IO := propertyM do
   let fill ← forAll genByte
   let at0 ← forAll (Gen.nat (.constant 0 (SIG / 2 - 200)))
