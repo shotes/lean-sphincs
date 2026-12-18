@@ -1,0 +1,28 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "leanSphincs",
+  "theorem_names": [
+    "leanSphincs.unforgeabilityStandardUsers",
+    "leanSphincs.unforgeabilityAutomatedUsers",
+    "leanSphincs.multiUserUnforgeabilityStandardSignMode",
+    "leanSphincs.multiUserUnforgeabilityAutomatedSignMode",
+    "leanSphincs.fixedCostsStandardUsers",
+    "leanSphincs.fixedCostsAutomatedUsers",
+    "leanSphincs.correctness",
+    "leanSphincs.signingCostStandardUsers",
+    "leanSphincs.signingCostAutomatedUsers",
+    "leanSphincs.randomPermutationModelEquiv",
+    "leanSphincs.randomPermutationModelEquiv_prEvent",
+    "leanSphincs.seedRecoveryStandardUsers",
+    "leanSphincs.seedRecoveryAutomatedUsers",
+    "leanSphincs.qrpmUnforgeabilityStandard",
+    "leanSphincs.qrpmUnforgeabilityAutomated",
+    "leanSphincs.multiUserQrpmUnforgeabilityStandard",
+    "leanSphincs.multiUserQrpmUnforgeabilityAutomated"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

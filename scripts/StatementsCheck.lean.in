@@ -1315,8 +1315,10 @@ example (T : @leanSphincs.ShakeTable leanSphincs.automatedUsersKey) (f : QueryIm
 
 /-! ## The kernel checks every proof
 
-The command fails if the options of `lakefile.toml`, or the command line, turn the kernel's type checking
-off. -/
+The command fails if the options of `Checks`, or the command line, turn the kernel's type checking
+off (`leanSphincs.lean` carries the same guard for the `leanSphincs` library, and `lake comparator`
+replays every proof through the kernel in a sandbox independently of `lakefile.toml` or per-file
+options). -/
 
 run_cmd do
   if Lean.debug.skipKernelTC.get (← Lean.getOptions) then

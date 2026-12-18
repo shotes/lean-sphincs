@@ -1753,3 +1753,7 @@ public import Statements.SeedRecovery
 game and strong unforgeability). `Scheme/`: leanSPHINCS and its hashes over the permutation.
 `Statements/`: the headline theorems. `Proof/`: the proofs.
 -/
+
+run_cmd do
+  if Lean.debug.skipKernelTC.get (← Lean.getOptions) then
+    throwError "debug.skipKernelTC is set on leanSphincs: the kernel does not check the proofs"

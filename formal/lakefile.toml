@@ -31,3 +31,10 @@ leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit
 name = "Tests"
 globs = ["Tests.+"]
 leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false, pp.unicode.fun = true }
+
+# Comparator challenge module (excluded from `defaultTargets` and `AxiomsCheck` because it states the
+# headline theorems with `sorry` proofs). Run `lake comparator` from `formal/`.
+[[lean_lib]]
+name = "Challenge"
+roots = ["Challenge"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }

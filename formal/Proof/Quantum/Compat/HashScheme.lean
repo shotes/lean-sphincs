@@ -178,7 +178,7 @@ def verify (pk m sig : Bytes) : Id Bool := do
     let some M ← verifyLayer H P index 1 M (s1.take (4 + V * N + 5 * N)) | pure false
     let s2 := s1.drop (4 + V * N + 5 * N)
     let some M ← verifyLayer H P index 2 M s2 | pure false
-    pure (M == root)
+    pure (decide (M = root))
 
 /-- Byte-level SUF-CMA for fixed functions. No domain restriction on the returned signature. -/
 def honest (p : Profile) (s : Seed) (H : Functions) : Honest :=

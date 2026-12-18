@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,6 +14,57 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      lean: ${{ steps.filter.outputs.lean }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "lean=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+              changed="$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD)"
+            else
+              echo "lean=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            if git rev-parse --verify "${BEFORE_SHA}^{commit}" >/dev/null 2>&1 \
+               || git fetch --no-tags --depth=1 origin "$BEFORE_SHA" >/dev/null 2>&1; then
+              changed="$(git -c core.quotePath=false diff --name-only "$BEFORE_SHA" HEAD)"
+            else
+              echo "lean=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            echo "lean=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          printf 'Changed files:\n%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -Eq '^\.github/workflows/ci\.yml$' \
+             || printf '%s\n' "$changed" | grep -E '^formal/' | grep -vqE '\.md$'; then
+            echo "lean=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "lean=false" >> "$GITHUB_OUTPUT"
+          fi
+
   evm:
     name: EVM and Python
     runs-on: ubuntu-24.04
@@ -44,9 +96,11 @@ jobs:
 
   lean:
     name: Lean
-    # The org's largest self-hosted runner for pushes to main and PRs from this repository. PRs from forks run
-    # on a GitHub-hosted runner instead (about 15 minutes there): their code never reaches the self-hosted runners.
-    runs-on: ${{ fromJSON((github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted-ghr", "size-gigachungus-x64"]' || '"ubuntu-24.04"') }}
+    needs: changes
+    if: needs.changes.outputs.lean == 'true'
+    # The org's largest self-hosted runner for pushes to main, manual dispatches, and PRs from this repository.
+    # PRs from forks run on a GitHub-hosted runner instead: their code never reaches the self-hosted runners.
+    runs-on: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted-ghr", "size-gigachungus-x64"]' || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     steps:
       - name: Runner
@@ -68,6 +122,43 @@ jobs:
         working-directory: formal
         run: lake exe cache get
 
+      # Restore caches after `lake exe cache get` so Lake has already cloned all packages under
+      # `formal/.lake/packages/` and fetched Mathlib's own cache.
+      - name: Cache non-Mathlib Lake dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            formal/.lake/packages/VCVio/.lake/build
+            formal/.lake/packages/QuantumFoundations/.lake/build
+            formal/.lake/packages/PolyFun/.lake/build
+            formal/.lake/packages/cslib/.lake/build
+          key: lean-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}
+
+      - name: Cache Lean build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: formal/.lake/build
+          key: lean-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json', 'formal/lakefile.toml') }}-${{ hashFiles('formal/**/*.lean', '!formal/.lake/**') }}
+          restore-keys: |
+            lean-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json', 'formal/lakefile.toml') }}-
+
+      - name: Prune stale cached Lean artifacts
+        working-directory: formal
+        run: |
+          python3 -c '
+          import pathlib
+          root = pathlib.Path(".")
+          for base in (root / ".lake/build/lib/lean", root / ".lake/build/ir"):
+              if not base.exists():
+                  continue
+              for p in base.rglob("*"):
+                  if p.is_file():
+                      rel = p.relative_to(base)
+                      mod = rel.with_name(rel.name.split(".", 1)[0])
+                      if not (root / mod.with_suffix(".lean")).exists():
+                          p.unlink()
+          '
+
       - name: lake build
         working-directory: formal
-        run: lake build
+        run: lake build && lake build Challenge

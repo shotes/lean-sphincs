@@ -5,15 +5,22 @@ hash-based signature scheme for Ethereum. leanSPHINCS is a variant of SLH-DSA (F
 standardized SPHINCS+). It places FORS (17 trees of height 10) under a three-layer hypertree
 (heights 20, 5 and 5) of WOTS+C one-time keys (40 chains of length 16, target sum 375). Its hash
 values are Keccak-256 outputs truncated to 20 bytes, and its keys and secrets are derived with
-SHAKE256. The scheme is specified in Lean 4 (`formal/Scheme/Spec.lean`), comes with a Lean 4 proof of
-its security, and has an on-chain verifier written in Geas EVM assembly (`evm/asm/main.eas`).
+SHAKE256. The scheme is specified in Lean 4 (`formal/Scheme/Spec.lean`), comes with Lean 4 proofs of
+its security against classical adversaries in the random permutation model, for one user and for up to 2^40 users, and against quantum
+adversaries in the quantum random permutation model, and has an on-chain verifier written in Geas EVM
+assembly (`evm/asm/main.eas`).
 
 The scope covers:
 
 - **the specification:** `formal/Scheme/` (the scheme, Keccak-f[1600], Keccak-256 and SHAKE256);
-- **the security model:** `formal/Model/`;
-- **the headline theorems:** `formal/Statements/` (security, correctness, costs, and the equivalence
-  of the lazy and eager random permutation models);
+- **the security model:** `formal/Model/`, including the quantum model in `formal/Model/Quantum/` and
+  the external definitions it depends on (VCVio's quantum computations and runtime), as named in the
+  module docstrings, together with `formal/SECURITYMODEL.md`, which explains the model;
+- **the headline theorems:** `formal/Statements/`: classical strong unforgeability for one user and
+  for up to 2^10, 2^20, 2^30 and 2^40 users (`Security.lean`), strong unforgeability against quantum
+  adversaries for one user and for up to 2^40 users (`QuantumSecurity.lean`), seed-recovery resistance
+  (`SeedRecovery.lean`), correctness, costs, and the equivalence of the lazy and eager random
+  permutation models;
 - **the proofs:** `formal/Proof/`, with `AxiomsCheck.lean`, `StatementsCheck.lean` and the known-answer
   tests in `formal/Tests/`;
 - **the EVM verifier:** `evm/asm/main.eas`, `evm/asm/ctor.eas`, the assembled bytecode in
@@ -28,8 +35,8 @@ The audit aims to answer, with evidence, the following questions.
    of 130,687 signing requests for standard users and 33,981,680 for automated users. Repeated requests
    and requests that return no signature count toward the limit.
 2. Is the security game in Lean a correct instantiation of strong unforgeability under chosen-message
-   attacks (SUF-CMA)?
-3.  Is the random permutation model (RPM) used in the Lean proofs sound, and is it a common model for the protocols employing sponge-based hash functions?
+   attacks (SUF-CMA)? Are the  bounds on the adversary's work   defined appropriately?
+3. Is the random permutation model (RPM) used in the Lean proofs a reasonable heuristic, and is it a common model for the protocols employing sponge-based hash functions?
 4. What evidence justifies instantiating the random permutation with Keccak-f[1600], so that SUF-CMA
    carries over to the scheme over the real permutation?
 5. Does the proven security level provide an adequate security margin if the security properties of
@@ -41,12 +48,53 @@ The audit aims to answer, with evidence, the following questions.
 7. Does the Lean proof assume anything about the security of the underlying components beyond the
    random permutation model?
 8. Does the Lean proof rely on any unproven hypothesis or non-standard axioms, or on any
-   certificate or computation outside the Lean kernel?
+   certificate or computation outside the Lean kernel? This includes the multi-user, quantum and
+   seed-recovery theorems and the external definitions their statements depend on.
 9. Is the EVM verifier a faithful implementation of the verifier of `formal/Scheme/Spec.lean`, with
     Keccak-f[1600] as the permutation? This includes `evm/asm/main.eas`, `evm/asm/ctor.eas`, the Solidity
     wrappers in `evm/src/`, the reference `evm/sphincs.py`, and the test vectors shared with `formal/Tests/`.
 
+Multi-user security (`Statements/Security.lean`, `multiUserUnforgeabilityStandardSignMode` and
+`multiUserUnforgeabilityAutomatedSignMode`):
 
-The audit does not answer the following questions, as these issues will be covered in separate modules:
-1. How do multi-key (multi-user) and quantum adversaries affect the security of the scheme?
+10. Is the multi-user game an adequate model of a deployment in which many keys share the same Keccak-f[1600]?
+    In the game every user has its own uniformly random seed, all users share one permutation and use
+    one profile, the adversary may request signatures from every user and wins with a fresh forgery
+    for any of them, no user is corrupted (no secret key or seed is revealed), and only the
+    signing requests for the user of the forgery are limited.
+11. Do the Lean statements prove the bits-of-security claims for both profiles for up to $2^{40}$ users? Is
+    the counting mode `{direct, sign, verifier}`, which charges each signing request to any user as one
+    unit, an appropriate measure of the adversary's work, and how do these levels compare with those of
+    the single-user theorems, which are stated in another counting mode?
+12. Is the argument of `SECURITYMODEL.md` that security for users of both profiles sharing one
+    permutation follows from security for each profile alone correct, and under which counting modes?
 
+
+Quantum security (`Statements/QuantumSecurity.lean`):
+
+13. Is the quantum random permutation model (QRPM) of `Model/Quantum/` a reasonable heuristic, and is it a common model
+    for quantum adversaries against sponge-based constructions?  Does the meaning of
+    the quantum game depend correctly on the external definitions (VCVio) it uses?
+14. Is the quantum SUF-CMA game a correct quantum counterpart of the classical game:
+    the freshness of the forgery, how the adversary's classical output is obtained, and what is counted and charged? Is counting rounds and parallel slots, rather than quantum
+    gates and memory, an appropriate measure of a quantum adversary's work? In the multi-user mode the
+    signing requests to all users share the budget `q` with the quantum rounds: does the statement cover
+    a realistic number of signatures, for example $2^{40}$ users that each sign up to the limit?
+15. Do the Lean statements prove the claimed bounds, and what security level do they give?  How do the bounds compare with the best known quantum attacks (Grover search over 160-bit
+    values, with and without many targets, at a given depth) and with the levels a quantum-resistant
+    scheme for Ethereum should reach?
+16. Do the evidence and the margin asked for in questions 4 and 5 hold for quantum adversaries: is
+    there quantum cryptanalysis of Keccak-f[1600], or a structural property of the permutation, that
+    the quantum random permutation model does not capture?
+
+Seed recovery (`Statements/SeedRecovery.lean`):
+
+17. Is the seed-recovery game (the adversary sees the public key, requests any number of signatures,
+    and outputs a seed that re-derives the public key) a meaningful notion for the intended use, and
+    do the Lean statements prove $236$ bits of resistance in the mode `{direct, signer, verifier}`?
+
+The audit does not answer the following questions:
+
+1. Properties beyond strong unforgeability, such as the BUFF properties (exclusive ownership,
+   message-bound and non-resignability), which the scheme does not claim (`SECURITYMODEL.md`).
+2. The derivation of key-generation seeds in wallets, for example from a BIP-39 recovery phrase.

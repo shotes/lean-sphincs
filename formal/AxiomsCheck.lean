@@ -4,8 +4,21 @@ import leanSphincs
 A check: this file adds no axiom. It fails to build if a headline theorem, or any declaration of any
 module of the library (`Model.…`, `Scheme.…`, `Statements.…`, `Proof.…` and `leanSphincs`), depends on
 an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance the `sorryAx` of
-`sorry` or the `Lean.ofReduceBool` of `native_decide`.
+`sorry` or the `Lean.ofReduceBool` of `native_decide`. It also checks that the scheme's executable
+algorithms (`Spec.keygen`, `Spec.sign`, `Spec.verify`) do not depend on `Classical.choice`.
 -/
+
+/-- info: 'leanSphincs.Spec.keygen' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.Spec.keygen
+
+/-- info: 'leanSphincs.Spec.sign' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.Spec.sign
+
+/-- info: 'leanSphincs.Spec.verify' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanSphincs.Spec.verify
 
 /-- info: 'leanSphincs.unforgeabilityStandardUsers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

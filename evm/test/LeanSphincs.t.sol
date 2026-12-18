@@ -126,23 +126,23 @@ contract LeanSphincsTest {
             reverted(bytes.concat(cd, hex"00"), "7,109-byte call with trailing zero byte did not revert");
             reverted(bytes.concat(cd, hex"01"), "7,109-byte call with trailing non-zero byte did not revert");
         }
-        // Wrong pk, message, or sig lengths (re-encoded via standard ABI) return false (do not revert).
-        refused(abi.encodeCall(v.verify, (hex"", message, sig)), "empty pk accepted");
-        refused(abi.encodeCall(v.verify, (bytes.concat(pk, hex"00"), message, sig)), "longer pk accepted");
-        refused(abi.encodeCall(v.verify, (pk, hex"", sig)), "empty message accepted");
-        refused(abi.encodeCall(v.verify, (pk, bytes.concat(message, hex"00"), sig)), "longer message accepted");
-        refused(abi.encodeCall(v.verify, (pk, message, bytes.concat(sig, hex"00"))), "longer sig accepted");
-        // Declared sig length one less / one more (within padded calldata) returns false; exceeding calldatasize reverts.
+        // Wrong pk, message, or sig lengths (re-encoded via standard ABI) revert.
+        reverted(abi.encodeCall(v.verify, (hex"", message, sig)), "empty pk did not revert");
+        reverted(abi.encodeCall(v.verify, (bytes.concat(pk, hex"00"), message, sig)), "longer pk did not revert");
+        reverted(abi.encodeCall(v.verify, (pk, hex"", sig)), "empty message did not revert");
+        reverted(abi.encodeCall(v.verify, (pk, bytes.concat(message, hex"00"), sig)), "longer message did not revert");
+        reverted(abi.encodeCall(v.verify, (pk, message, bytes.concat(sig, hex"00"))), "longer sig did not revert");
+        // Declared sig length one less / one more (within padded calldata) or past calldatasize reverts.
         {
             uint256 len = sig.length;
             assembly {
                 mstore(add(cd, 324), sub(len, 1))
             }
-            refused(cd, "a signature declared one byte shorter is accepted");
+            reverted(cd, "a signature declared one byte shorter did not revert");
             assembly {
                 mstore(add(cd, 324), add(len, 1))
             }
-            refused(cd, "a signature declared one byte longer is accepted");
+            reverted(cd, "a signature declared one byte longer did not revert");
             assembly {
                 mstore(add(cd, 324), add(len, 13))
             }
@@ -153,7 +153,7 @@ contract LeanSphincsTest {
             (bool ok,) = run(cd);
             require(ok);
         }
-        // Re-encoded shorter pk, message, and sig return false.
+        // Re-encoded shorter pk, message, and sig revert.
         {
             bytes memory shortPk = new bytes(39);
             bytes memory shortMsg = new bytes(39);
@@ -162,16 +162,16 @@ contract LeanSphincsTest {
                 mcopy(add(shortMsg, 32), add(message, 32), 39)
                 mstore(sig, sub(mload(sig), 1))
             }
-            refused(abi.encodeCall(v.verify, (shortPk, message, sig)), "shorter pk + sig accepted");
+            reverted(abi.encodeCall(v.verify, (shortPk, message, sig)), "shorter pk + sig did not revert");
             assembly {
                 mstore(sig, add(mload(sig), 1))
             }
-            refused(abi.encodeCall(v.verify, (shortPk, message, sig)), "shorter pk accepted");
-            refused(abi.encodeCall(v.verify, (pk, shortMsg, sig)), "shorter message accepted");
+            reverted(abi.encodeCall(v.verify, (shortPk, message, sig)), "shorter pk did not revert");
+            reverted(abi.encodeCall(v.verify, (pk, shortMsg, sig)), "shorter message did not revert");
             assembly {
                 mstore(sig, sub(mload(sig), 1))
             }
-            refused(abi.encodeCall(v.verify, (pk, message, sig)), "shorter sig accepted");
+            reverted(abi.encodeCall(v.verify, (pk, message, sig)), "shorter sig did not revert");
         }
     }
 
@@ -408,9 +408,15 @@ contract LeanSphincsTest {
 
         (bytes memory pk, bytes memory message, bytes memory sig) = pythonKey0_0();
         require(v.verify(pk, message, sig), "interface verify failed on python_key0_0");
-        require(!v.verify(hex"", message, sig), "interface verify accepted empty pk");
-        require(!v.verify(pk, hex"", sig), "interface verify accepted empty message");
-        require(!v.verify(pk, message, hex""), "interface verify accepted empty sig");
+        try v.verify(hex"", message, sig) returns (bool) {
+            revert("interface verify did not revert on empty pk");
+        } catch {}
+        try v.verify(pk, hex"", sig) returns (bool) {
+            revert("interface verify did not revert on empty message");
+        } catch {}
+        try v.verify(pk, message, hex"") returns (bool) {
+            revert("interface verify did not revert on empty sig");
+        } catch {}
     }
 
     function test_abi_reverts() public {
@@ -451,14 +457,25 @@ contract LeanSphincsTest {
         );
         reverted(nonCanonValid, "non-canonical offset with valid lengths did not revert");
 
-        // Valid ABI empty args (and zero-offset empty head, matching solc) return false (not revert)
-        refused(abi.encodeCall(v.verify, (hex"", hex"", hex"")), "all-empty args did not return false");
-        refused(abi.encodeWithSelector(v.verify.selector, uint256(0), uint256(0), uint256(0)),
-            "zero-offset empty args did not return false");
+        // Valid ABI empty args (and zero-offset empty head) revert
+        reverted(abi.encodeCall(v.verify, (hex"", hex"", hex"")), "all-empty args did not revert");
+        reverted(abi.encodeWithSelector(v.verify.selector, uint256(0), uint256(0), uint256(0)),
+            "zero-offset empty args did not revert");
 
-        // Non-payable check: sending 1 wei must revert
-        bytes memory emptyCall = abi.encodeCall(v.verify, (hex"", hex"", hex""));
-        (bool okVal,) = address(v).call{value: 1}(emptyCall);
+        // Non-payable check: sending 1 wei with an otherwise valid call must revert
+        (bytes memory pk, bytes memory message, bytes memory sig) = pythonKey0_0();
+        bytes memory validCall = abi.encodeCall(v.verify, (pk, message, sig));
+        (bool okVal,) = address(v).call{value: 1}(validCall);
         require(!okVal, "nonzero msg.value must revert");
+        (bool okNoVal, bytes memory ret) = address(v).call(validCall);
+        require(okNoVal && abi.decode(ret, (bool)), "valid call without value rejected");
+
+        // Wrong selector or any non-canonical head offset on exact 7,108-byte calldata must revert
+        uint256[4] memory headOffsets = [uint256(0x00), 0x23, 0x43, 0x63];
+        for (uint256 i = 0; i < headOffsets.length; i++) {
+            validCall[headOffsets[i]] ^= 0x01;
+            reverted(validCall, "mutated selector or head offset on 7,108-byte call did not revert");
+            validCall[headOffsets[i]] ^= 0x01;
+        }
     }
 }

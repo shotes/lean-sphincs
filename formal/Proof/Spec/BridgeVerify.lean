@@ -650,7 +650,7 @@ theorem rootPayload_eq (d : Digest) : Concrete.rootPayload d = encDigest d :=
   rfl
 
 /-- Two hash values have the same bytes exactly when they are equal. -/
-theorem encDigest_beq (a b : Digest) : (encDigest a == encDigest b) = decide (a = b) := by
+theorem encDigest_decide_eq (a b : Digest) : decide (encDigest a = encDigest b) = decide (a = b) := by
   by_cases h : a = b
   · subst h
     simp
@@ -750,7 +750,7 @@ theorem verify_bridge_of_shape (hH : HashesAgree H f sh) (hs : Shape) (pk : Publ
       | none => rfl
       | some r2 =>
         simp only [Option.map_some, Option.getD_some]
-        exact encDigest_beq r2 pk.root
+        exact encDigest_decide_eq r2 pk.root
 
 end Generic
 
