@@ -9,7 +9,7 @@ A driver generates inputs, runs the Lean specification over Keccak-f[1600], and 
 | --------------- | ------------------------------------------------------- | --------------------------------------------------- | ---------- |
 | `hash-property` | `Scheme/Keccak.lean`, `Scheme/Shake.lean`               | hashlib, pycryptodome, FIPS 202                     | 19 s       |
 | `spec-property` | each function of `Scheme/Spec.lean`, and its signer     | `evm/sphincs.py`; `scripts/scheme.py` for the costs | 15 min     |
-| `evm-property`  | the answer, the hash inputs and the gas of the verifier | `Spec.verify`, `evm/sphincs.py`, `evm/gas.json`     | 9 min 32 s |
+| `evm-property`  | the answer, the hash inputs and the gas of the verifier | `Spec.verify`, `evm/sphincs.py`, the stated gas     | 9 min 32 s |
 | `gate-property` | the record `formal/BUILT`                               | a change of one file of `formal/`                   | 13 s       |
 
 `slow-property` runs the key generation and the signer of `Scheme/Spec.lean` at the standard profile, `b = 10`, against the same two: one case.
@@ -25,6 +25,9 @@ The times are those of `34833cf`, at the sizes of #90, on a machine that ran oth
 | ----------------------------------- | ------------------------------------------------ |
 | See what was tested, and what found | [findings/](findings/), one file per driver      |
 | See what changed with #90           | [findings/34833cf.md](findings/34833cf.md)       |
+| See what changed with #120          | [findings/pr120-d3be70e.md](findings/pr120-d3be70e.md) |
+| See the verifier as merged          | [findings/d06a1ad.md](findings/d06a1ad.md)       |
+| See the last commit that was run    | [findings/aa96d6b.md](findings/aa96d6b.md)       |
 | Read a property                     | [Property/](Property/), one file per driver      |
 | See how a key or a call is drawn    | [Property/Evm/Call.lean](Property/Evm/Call.lean) |
 | See where an answer comes from      | [oracle/](oracle/), one process per driver       |
@@ -35,7 +38,7 @@ This is a Lake package of its own. Nothing under `formal/`, `evm/` or `scripts/`
 
 ```sh
 (cd formal && lake exe cache get && lake build Scheme.Spec)  # once: Mathlib's files, and the scheme
-(cd evm && forge build)                                      # once: the bytecode of the verifier
+(cd evm && make check)                                       # once: evm/bytecode is the assembly's (geas v0.3.3)
 cd tests/property
 python3 -m venv .venv
 .venv/bin/pip install -r oracle/requirements.txt
@@ -55,6 +58,7 @@ lake exe slow-property  # both profile signatures
 | `HEDGEHOG_SHRINK_TRIES`        | the shrinks a failing property may try, 0 for none        |
 | `MADHOUSE=1`                   | run the scenario of `evm-property` as random sequences    |
 | `LEANSPHINCS_VERIFIER_RUNTIME` | a file of runtime bytecode to run in the verifier's place |
+| `LEANSPHINCS_ANVIL`            | the anvil of Foundry that `evm-property` asks revm through |
 
 A report gives the share of each kind of case. The minimums of those shares are asked from 300 cases on: 200 of `spec-property`, 100 sequences of the scenario. A property that runs a part of the cases is asked from the tests it runs at that number. A shorter run prints the number: "at least 3%, asked from 300 tests".
 

@@ -1,0 +1,38 @@
+;;; A caller of the verifier, for the oracle: it passes its call data on in a STATICCALL and returns
+;;; `success || gas spent around the call || size of the return data || the return data`.
+;;; The verifier is at 0x5e5e...5e, where the oracle puts it.
+
+#pragma target "shanghai"
+
+    calldatasize       ; [cds]
+    push 0             ; [0, cds]
+    push 0             ; [0, 0, cds]
+    calldatacopy       ; []
+    gas                ; [g1]
+    push 0             ; [0, g1]
+    push 0             ; [0, 0, g1]
+    calldatasize       ; [cds, 0, 0, g1]
+    push 0             ; [0, cds, 0, 0, g1]
+    push 0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e ; [to, 0, cds, 0, 0, g1]
+    gas                ; [gas, to, 0, cds, 0, 0, g1]
+    staticcall         ; [ok, g1]
+    gas                ; [g2, ok, g1]
+    swap2              ; [g1, ok, g2]
+    swap1              ; [ok, g1, g2]
+    push 0             ; [0, ok, g1, g2]
+    mstore             ; [g1, g2]
+    sub                ; [g1-g2]
+    push 0x20          ; [0x20, g1-g2]
+    mstore             ; []
+    returndatasize     ; [rds]
+    push 0x40          ; [0x40, rds]
+    mstore             ; []
+    returndatasize     ; [rds]
+    push 0             ; [0, rds]
+    push 0x60          ; [0x60, 0, rds]
+    returndatacopy     ; []
+    returndatasize     ; [rds]
+    push 0x60          ; [0x60, rds]
+    add                ; [len]
+    push 0             ; [0, len]
+    return             ; []
