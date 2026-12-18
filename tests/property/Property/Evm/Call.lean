@@ -22,12 +22,18 @@ def topHeight : Nat := LAYERS.getD 2 0
 /-- The bytes of a message in the word `m1`, after the 32 of `m0`. -/
 def mTail : Nat := MSG_LEN - 32
 
-/-- The zero bytes after a signature, to a whole word. -/
-def sigPadding : Nat := (32 - SIG % 32) % 32
+/-- The zero bytes after an argument of `n` bytes, to a whole word. -/
+def padTo (n : Nat) : Nat := (32 - n % 32) % 32
 
-/-- The bytes of the call data of `abi.encodeCall`: the selector, five words of head, the length, the signature and its
-padding. -/
-def calldataBytes : Nat := 4 + 6 * 32 + SIG + sigPadding
+/-- The zero bytes after a signature, to a whole word. -/
+def sigPadding : Nat := padTo SIG
+
+/-- The bytes of an argument in call data: the word of its length, its bytes and their padding. -/
+def tailBytes (n : Nat) : Nat := 32 + n + padTo n
+
+/-- The bytes of the call data of `abi.encodeCall`: the selector, three words of head, and the key, the message and
+the signature, each after its length and padded. -/
+def calldataBytes : Nat := 4 + 3 * 32 + tailBytes (2 * N) + tailBytes MSG_LEN + tailBytes SIG
 
 /-- A key of the oracle (`oracle/signer.py`): its seed is 32 bytes of one value, so that few keys are made. -/
 structure Key where
@@ -79,6 +85,11 @@ inductive Change where
   | flipKey (position bit : Nat)
   | cut (count : Nat)
   | extend (bytes : List UInt8)
+  /-- The key or the message at another length: the verifier of pull request #120 takes each as `bytes`. -/
+  | cutKey (count : Nat)
+  | extendKey (bytes : List UInt8)
+  | cutMessage (count : Nat)
+  | extendMessage (bytes : List UInt8)
   deriving Repr
 
 /-- A byte of a signature, its field drawn first: a counter is as common as a chain value. -/
@@ -121,7 +132,9 @@ def genChange : Gen Change := do
     (1, (.flipMessage · bit) <$> Gen.nat (.constant 0 (MSG_LEN - 1))),
     (1, (.flipKey · bit) <$> Gen.nat (.constant 0 (2 * N - 1))),
     (1, .cut <$> Gen.nat (.linear 1 40)),
-    (1, .extend <$> genBytes (.linear 1 40))]
+    (1, .extend <$> genBytes (.linear 1 40)),
+    (1, Gen.choice [.cutKey <$> Gen.nat (.linear 1 (2 * N)), .extendKey <$> genBytes (.linear 1 40)]),
+    (1, Gen.choice [.cutMessage <$> Gen.nat (.linear 1 MSG_LEN), .extendMessage <$> genBytes (.linear 1 40)])]
 
 /-- A change that leaves a signature of the key. -/
 def genKept : Gen Change := do
@@ -172,58 +185,73 @@ def materialize (oracle : Oracle) (key : Key) (m : List UInt8) (change : Change)
   | .flipKey position bit => pure (⟨flipBit pk position bit, m, sig⟩, false)
   | .cut count => pure (⟨pk, m, sig.take (sig.length - count)⟩, false)
   | .extend bytes => pure (⟨pk, m, sig ++ bytes⟩, false)
+  | .cutKey count => pure (⟨pk.take (pk.length - count), m, sig⟩, false)
+  | .extendKey bytes => pure (⟨pk ++ bytes, m, sig⟩, false)
+  | .cutMessage count => pure (⟨pk, m.take (m.length - count), sig⟩, false)
+  | .extendMessage bytes => pure (⟨pk, m ++ bytes, sig⟩, false)
 
 /-! ### Call data -/
 
 /-- A 32-byte word of a number. -/
 def word (n : Nat) : List UInt8 := be 32 n
 
-/-- Bytes at the start of a word, the rest zero. -/
-def leftAligned (bytes : List UInt8) : List UInt8 := bytes ++ List.replicate (32 - bytes.length) 0
+/-- An argument in call data: the word of its length, its bytes, and zero bytes to a whole word. -/
+def tailOf (bytes : List UInt8) : List UInt8 := word bytes.length ++ bytes ++ List.replicate (padTo bytes.length) 0
 
-/-- How the arguments are written as call data. -/
+/-- The offsets of three arguments whose tails follow the head in order, from the start of the head. -/
+def offsetsOf (lengths : List Nat) : List Nat :=
+  (List.range lengths.length).map fun i => 96 + ((lengths.take i).map tailBytes).sum
+
+/-- The orders of three tails other than the first, second, third. -/
+def orders : List (List Nat) := [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+
+/-- How the arguments are written as call data.  An argument is named by its number: 0 the key, 1 the message, 2 the
+signature. -/
 inductive Encoding where
   /-- The encoding of `abi.encodeCall`. -/
   | canonical
-  /-- A byte that must be zero is not: after `P` (field 0), after the root (1), after the end of `m` (2). -/
+  /-- A byte of the padding of an argument is not zero. -/
   | dirty (field position : Nat) (value : UInt8)
-  /-- Bytes between the head and the signature, the offset pointing past them. -/
-  | gap (junk : List UInt8)
+  /-- Bytes before the tail of an argument, the offsets pointing past them: a valid encoding with other offsets. -/
+  | gap (field : Nat) (junk : List UInt8)
+  /-- The tails in another order, the offsets pointing at them. -/
+  | reordered (order : Nat)
+  /-- The offset of an argument is that of another: the two share a tail. -/
+  | alias (field other : Nat)
   /-- Bytes after the padded signature. -/
   | trailing (junk : List UInt8)
-  /-- Only some of the bytes of padding. -/
+  /-- Only some of the bytes of padding of the signature. -/
   | unpadded (kept : Nat)
-  /-- A byte of the padding is not zero. -/
-  | paddingByte (position : Nat) (value : UInt8)
-  /-- Another length word, the bytes as they are. -/
-  | declared (length : Nat)
-  /-- Another offset word, the bytes as they are. -/
-  | offset (value : Nat)
+  /-- Only some of them, the last one not zero. -/
+  | unpaddedDirty (kept : Nat) (value : UInt8)
+  /-- Another length word of an argument, the bytes as they are. -/
+  | declared (field length : Nat)
+  /-- Another offset word of an argument, the bytes as they are. -/
+  | offset (field value : Nat)
   /-- The call data cut short. -/
   | truncated (length : Nat)
-  /-- The offset points into the head: the word `at` (2 is `m0`, 3 is `m1`) is the length, and the bytes after it
-  the signature. -/
-  | alias (word : Nat)
   | selector (bytes : List UInt8)
   deriving Repr
 
 /-- An encoding other than the canonical one. -/
 def genOdd : Gen Encoding := do
   let value ← Gen.integral (.constant 1 255)
+  let field ← Gen.nat (.constant 0 2)
+  let length := [2 * N, MSG_LEN, SIG].getD field 0
   Gen.frequency [
-    (3, do
-      let field ← Gen.nat (.constant 0 2)
-      let position ← Gen.nat (.constant (if field = 2 then mTail else N) 31)
-      pure (.dirty field position value)),
-    (1, .gap <$> genBytes (.linear 1 80)),
-    (1, .trailing <$> genBytes (.linear 1 80)),
-    (1, .unpadded <$> Gen.nat (.constant 0 (sigPadding - 1))),
-    (1, (.paddingByte · value) <$> Gen.nat (.constant 0 (sigPadding - 1))),
-    (1, .declared <$> Gen.choice [Gen.nat (.constant (SIG - 46) (SIG + 54)), genNatBits 256, pure SIG]),
-    (1, .offset <$> Gen.choice [Gen.nat (.constant 0 400), genNatBits 256, genNatBits 64]),
-    (1, .truncated <$> Gen.choice [Gen.nat (.constant 0 200),
-      Gen.nat (.constant (calldataBytes - 60) (calldataBytes + 10))]),
-    (1, .alias <$> Gen.nat (.constant 0 4)),
+    (3, (.dirty field · value) <$> Gen.nat (.constant 0 (padTo length - 1))),
+    (2, .gap field <$> Gen.choice [genBytes (.linear 1 80), (List.replicate · 0) <$> Gen.element [32, 64]]),
+    (1, .reordered <$> Gen.nat (.constant 0 (orders.length - 1))),
+    (1, .alias field <$> Gen.nat (.constant 0 2)),
+    (3, .trailing <$> genBytes (.linear 1 80)),
+    (3, .unpadded <$> Gen.nat (.constant 0 (sigPadding - 1))),
+    (1, (.unpaddedDirty · value) <$> Gen.nat (.constant 1 (sigPadding - 1))),
+    (2, .declared field <$> Gen.choice [Gen.nat (.constant (length - 34) (length + 46)), genNatBits 256,
+      Gen.nat (.constant 0 64)]),
+    (1, .offset field <$> Gen.choice [Gen.nat (.constant 0 400), genNatBits 256, genNatBits 64,
+      Gen.nat (.constant (calldataBytes - 80) (calldataBytes + 8))]),
+    (1, .truncated <$> Gen.choice [Gen.nat (.constant 0 400),
+      Gen.nat (.constant (calldataBytes - 60) (calldataBytes - 1))]),
     (1, .selector <$> genBytes (.constant 0 4))]
 
 def genEncoding : Gen Encoding := Gen.frequency [(2, pure .canonical), (3, genOdd)]
@@ -236,49 +264,89 @@ def genCase : Gen (Change × Encoding) :=
     (5, Prod.mk <$> genKept <*> genOdd),
     (2, Prod.mk <$> genChange <*> genEncoding)]
 
-/-- The call data of `verify(bytes32 P, bytes32 root, bytes32 m0, bytes32 m1, bytes sig)`. -/
+/-- The call data of `verify(bytes pk, bytes message, bytes sig)`. -/
 def encode (selector : List UInt8) (t : Triple) : Encoding → List UInt8
   | .canonical => plain
   | .dirty field position value =>
-    plain.modify (4 + 32 * (if field = 2 then 3 else field) + position) (fun _ => value)
-  | .gap junk => head ++ word (0xa0 + junk.length) ++ junk ++ tail
+    let length := lengths.getD field 0
+    if position < padTo length then
+      plain.modify (4 + (offsetsOf lengths).getD field 0 + 32 + length + position) (fun _ => value)
+    else plain
+  | .gap field junk =>
+    let offsets := (offsetsOf lengths).zipIdx.map fun (offset, i) => if i ≥ field then offset + junk.length else offset
+    selector ++ (offsets.map word).flatten ++
+      ((tails.zipIdx.map fun (tail, i) => if i = field then junk ++ tail else tail).flatten)
+  | .reordered order =>
+    let order := orders.getD order [0, 1, 2]
+    -- The tail of argument `i` is after those that the order puts before it.
+    let offsets := (List.range 3).map fun i =>
+      96 + (((order.takeWhile (· ≠ i)).map fun j => (tails.getD j []).length).sum)
+    selector ++ (offsets.map word).flatten ++ (order.map fun j => tails.getD j []).flatten
+  | .alias field other =>
+    let offsets := offsetsOf lengths
+    selector ++ ((offsets.modify field fun _ => offsets.getD other 0).map word).flatten ++ tails.flatten
   | .trailing junk => plain ++ junk
-  | .unpadded kept => head ++ word 0xa0 ++ word t.sig.length ++ t.sig ++ padding.take kept
-  | .paddingByte position value =>
-    head ++ word 0xa0 ++ word t.sig.length ++ t.sig ++ padding.modify position (fun _ => value)
-  | .declared length => head ++ word 0xa0 ++ word length ++ t.sig ++ padding
-  | .offset value => head ++ word value ++ tail
+  | .unpadded kept => plain.take (plain.length - padTo t.sig.length + min kept (padTo t.sig.length))
+  | .unpaddedDirty kept value =>
+    let kept := min kept (padTo t.sig.length)
+    let cut := plain.take (plain.length - padTo t.sig.length + kept)
+    if kept = 0 then cut else cut.modify (cut.length - 1) (fun _ => value)
+  | .declared field length => plain.take (4 + (offsetsOf lengths).getD field 0) ++ word length ++
+      plain.drop (4 + (offsetsOf lengths).getD field 0 + 32)
+  | .offset field value => plain.take (4 + 32 * field) ++ word value ++ plain.drop (4 + 32 * field + 32)
   | .truncated length => plain.take length
-  | .alias at_ =>
-    let words := [leftAligned (t.pk.take N), leftAligned (t.pk.drop N), t.m.take 32, leftAligned (t.m.drop 32),
-      word (32 * at_)]
-    selector ++ (words.modify at_ fun _ => word t.sig.length).flatten ++ tail
   | .selector bytes => bytes ++ plain.drop 4
 where
-  head : List UInt8 :=
-    selector ++ leftAligned (t.pk.take N) ++ leftAligned (t.pk.drop N) ++ t.m.take 32 ++ leftAligned (t.m.drop 32)
-  padding : List UInt8 := List.replicate ((32 - t.sig.length % 32) % 32) 0
-  tail : List UInt8 := word t.sig.length ++ t.sig ++ padding
-  plain : List UInt8 := head ++ word 0xa0 ++ tail
+  lengths : List Nat := [t.pk.length, t.m.length, t.sig.length]
+  tails : List (List UInt8) := [tailOf t.pk, tailOf t.m, tailOf t.sig]
+  plain : List UInt8 := selector ++ ((offsetsOf lengths).map word).flatten ++ tails.flatten
 
-/-- The arguments that the ABI decoder of Solidity reads from call data, or none when it reverts.
+/-- An argument that the ABI decoder of Solidity reads from call data, with its offset, or none when it reverts.
 
-The head is five words.  The fifth is the offset of the signature from the start of the head: it is at most
-`2^64 - 1`, the word of the length is inside the call data, the length is at most `2^64 - 1`, and the bytes end
-inside the call data.  Padding is not looked at. -/
-def decode (selector calldata : List UInt8) :
-    Option (List UInt8 × List UInt8 × List UInt8 × List UInt8 × List UInt8) :=
-  let body := calldata.drop 4
-  if calldata.length < 4 ∨ calldata.take 4 ≠ selector ∨ body.length < 160 then none
+The offset is from the start of the head.  The word of the length is inside the call data, and so are the bytes it
+counts.  Padding is not looked at. -/
+def decodeArgument (calldata : List UInt8) (field : Nat) : Option (Nat × List UInt8) :=
+  let offset := toNat ((calldata.drop (4 + 32 * field)).take 32)
+  if 4 + offset + 32 > calldata.length then none
   else
-    let offset := toNat ((body.drop 128).take 32)
-    if offset ≥ 2 ^ 64 ∨ offset + 31 ≥ body.length then none
+    let length := toNat ((calldata.drop (4 + offset)).take 32)
+    if 4 + offset + 32 + length > calldata.length then none
+    else some (offset, (calldata.drop (4 + offset + 32)).take length)
+
+/-- The three arguments that the ABI decoder of Solidity reads, each with its offset, or none when it reverts: the
+selector is that of `verify`, and the head of three words is inside the call data. -/
+def decode (selector calldata : List UInt8) : Option (List (Nat × List UInt8)) :=
+  if calldata.length < 4 + 3 * 32 ∨ calldata.take 4 ≠ selector then none
+  else (List.range 3).mapM (decodeArgument calldata)
+
+/-- What evm/README.md says the verifier does with call data. -/
+inductive Verdict where
+  /-- Call data that the ABI decoder of Solidity does not read: the call reverts. -/
+  | malformed
+  /-- An argument of another length than a key, a message or a signature: the call returns false. -/
+  | wrongLength
+  /-- The three lengths are right and an offset is not the one of `abi.encodeCall`: the call reverts. -/
+  | otherOffsets
+  /-- The lengths and the offsets are right and a byte of padding is not zero: the call reverts. -/
+  | dirtyPadding
+  /-- The call returns what the specification answers on these three. -/
+  | verifies (pk m sig : List UInt8)
+
+/-- The verdict of evm/README.md on call data sent without value.
+
+The padding of an argument is the bytes after it to a whole word, as many of them as the call data holds: a call
+may stop anywhere after the signature. -/
+def verdictOf (selector calldata : List UInt8) : Verdict :=
+  match decode selector calldata with
+  | some [(pkAt, pk), (mAt, m), (sigAt, sig)] =>
+    if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then .wrongLength
+    else if [pkAt, mAt, sigAt] ≠ offsetsOf [2 * N, MSG_LEN, SIG] then .otherOffsets
     else
-      let length := toNat ((body.drop offset).take 32)
-      if length ≥ 2 ^ 64 ∨ offset + 32 + length > body.length then none
-      else
-        some (body.take 32, (body.drop 32).take 32, (body.drop 64).take 32, (body.drop 96).take 32,
-          (body.drop (offset + 32)).take length)
+      let padding (offset length : Nat) : List UInt8 := (calldata.drop (4 + offset + 32 + length)).take (padTo length)
+      if (padding pkAt pk.length ++ padding mAt m.length ++ padding sigAt sig.length).all (· == 0) then
+        .verifies pk m sig
+      else .dirtyPadding
+  | _ => .malformed
 
 /-! ### A call of the verifier -/
 
@@ -307,7 +375,8 @@ def hashInputs (calls : Calls) : TestT IO (List (List UInt8)) :=
   | some inputs => pure inputs
   | none => failWith "a call of the permutation is not part of a Keccak-256 hash"
 
-/-- What Foundry's measure adds to the gas of the verifier's frame: the call from its test contract. -/
-def callOverhead : Nat := 136
+/-- What Foundry's measure adds to the gas of the verifier's frame: the `staticcall` of `run` in the test contract.
+Each of the ten vectors of the test is logged by `forge test -vv` at 145 more than its frame uses here. -/
+def callOverhead : Nat := 145
 
 end EvmProperty
