@@ -72,6 +72,13 @@ keys". Every 32-byte k is valid: nothing is tested, reduced or retried.
    key's limit (130,687 or 33,981,680, by profile). After a restore, the count of the key in use, of index n,
    is unknown: with its next signature the wallet moves to the key of index n + 1. A wallet also moves to the
    next index when a key reaches its limit. How an account accepts the new key is the account's matter.
+   Devices that use one key draw on one limit. The signer is deterministic (`sign` in `formal/Scheme/Spec.lean`
+   starts its randomizer search from the secret key and the message), so two devices give the same signature
+   for the same message, but each new message is a new request: k devices that each count to the limit make up
+   to k times the limit of requests for that key (`formal/SECURITYMODEL.md` says what is known past the limit).
+   Two devices restored from one phrase that both move to the key of index n + 1 share that key with a counter
+   each. This document does not say how a restored device learns n, how devices that share a key coordinate
+   their count, or how an account learns and authorises the key of the next index.
 7. An implementation MAY refuse a k of 32 zero bytes, as the sign of a derivation that did not run.
 
 ## 4. Hardware wallets
