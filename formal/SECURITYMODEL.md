@@ -326,3 +326,7 @@ As in the classical game, the game records every kind of work, so that theorems 
 mode can be stated with the same `advantage` (for instance, one that also charges the adversary for
 the signers' calls of `π`). Currently, all quantum theorems use the mode `{.direct}`, so these
 calls are not part of the work that `q` limits.
+
+The quantum theorems give a formula in `q` and `depth`, not a number of bits (`MODELING.md`, §4). No target level
+for quantum adversaries, such as a NIST category, is stated. The game depends on definitions of VCVio and of the
+packages it builds on, QuantumFoundations, PolyFun and Cslib; the docstrings of `Model/Quantum/` list them.

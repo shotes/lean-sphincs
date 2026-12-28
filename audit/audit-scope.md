@@ -14,8 +14,10 @@ The scope covers:
 
 - **the specification:** `formal/Scheme/` (the scheme, Keccak-f[1600], Keccak-256 and SHAKE256);
 - **the security model:** `formal/Model/`, including the quantum model in `formal/Model/Quantum/` and
-  the external definitions it depends on (VCVio's quantum computations and runtime), as named in the
-  module docstrings, together with `formal/SECURITYMODEL.md`, which explains the model;
+  the external definitions it depends on (VCVio's quantum computations and runtime, and through VCVio
+  the registers, states and instruments of QuantumFoundations and the free monads of PolyFun and
+  Cslib), as named in the module docstrings, together with `formal/SECURITYMODEL.md`, which explains
+  the model;
 - **the headline theorems:** `formal/Statements/`: classical strong unforgeability for one user and
   for up to 2^10, 2^20, 2^30 and 2^40 users (`Security.lean`), strong unforgeability against quantum
   adversaries for one user and for up to 2^40 users (`QuantumSecurity.lean`), seed-recovery resistance
@@ -74,7 +76,8 @@ Quantum security (`Statements/QuantumSecurity.lean`):
 
 13. Is the quantum random permutation model (QRPM) of `Model/Quantum/` a reasonable heuristic, and is it a common model
     for quantum adversaries against sponge-based constructions?  Does the meaning of
-    the quantum game depend correctly on the external definitions (VCVio) it uses?
+    the quantum game depend correctly on the external definitions it uses (VCVio, and through it
+    QuantumFoundations, PolyFun and Cslib)?
 14. Is the quantum SUF-CMA game a correct quantum counterpart of the classical game:
     the freshness of the forgery, how the adversary's classical output is obtained, and what is counted and charged? Is counting the depth (rounds) and the
     queries (parallel slots, whose number may vary from round to round), rather than quantum gates and memory, an appropriate
@@ -95,7 +98,8 @@ Seed recovery (`Statements/SeedRecovery.lean`):
 
 17. Is the seed-recovery game (the adversary sees the public key, requests any number of signatures,
     and outputs a seed that re-derives the public key) a meaningful notion for the intended use, and
-    do the Lean statements prove $236$ bits of resistance in the mode `{direct, signer, verifier}`?
+    do the Lean statements prove $236$ bits of resistance in the mode `{direct, signer, verifier}`, for
+    one key and a classical adversary?
 
 The audit does not answer the following questions:
 
