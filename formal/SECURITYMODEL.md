@@ -191,15 +191,42 @@ It differs from strong unforgeability as follows:
   final key generation. The key generation at the start of the game is not charged.
 - **The bound.** Bits of security are defined as for unforgeability, with the bound on the work as part of the
   event: `k` bits means that for every adversary and every `q ≥ 1`, the probability of winning with work at most `q`
-  is at most `q / 2^k`.
+  is at most `q / 2^k`. A winning run always includes the final key generation, which makes 628,748 calls for
+  `standard` and 643,825,664 for `automated` (`Statements/Costs.lean`). So the event is empty, and the advantage is
+  0, for `q` below these numbers, and the bound has content only above them. The best generic attack, guessing
+  seeds, succeeds with probability about `(q − K) / 2^256`, where `K` is the cost of one key generation.
 
-`seedRecoveryStandardUsers` and `seedRecoveryAutomatedUsers` give 236 bits for either profile.
+`seedRecoveryStandardUsers` and `seedRecoveryAutomatedUsers` give 236 bits for either profile, for one key and a
+classical adversary in the random permutation model.
+
+- **236 is not tight.** The proof bounds the number of signing requests by `(q − K) / 76,663`, where 76,663 is the
+  fewest calls of `π` that a signature makes, and charges each request a bound on the calls of any signature,
+  17,180,024,328 (four searches of `2^32` attempts, and 155,144 further calls). The ratio of the two is about
+  224,098, or 17.8 bits. A proof that bounds the calls of all parties by the calls actually charged, `q` and the two
+  key generations, would give 253 bits with the same terms. The ceiling is 256 bits, the size of the seed.
+- **Many keys.** With `U` independent keys, one call of `π` tests a guessed seed against every key, so `q` guesses
+  find a seed of one of them with probability about `U · q / 2^256`. At `2^40` keys no level above 216 bits can
+  hold. There is no seed-recovery theorem for more than one key, nor for one seed used under both profiles.
+- **Quantum adversaries.** There is no seed-recovery theorem in the quantum random permutation model. A generic
+  quantum search over a 256-bit seed costs on the order of `2^128` queries.
 
 The notion is there for a future in which 159 bits of unforgeability are no longer enough. A user could then prove
 knowledge of a seed for its public key with a non-interactive argument of knowledge (a proof of seed), and the
 security of that proof reduces to this game: the statement is the public key, and a witness is any seed from which
 key generation gives it. We do not formalize proofs of seed or arguments of knowledge; the game is what such a
-construction would rely on.
+construction would rely on. The game is necessary for a proof of seed at 236 bits, not sufficient. The construction
+also needs the following, which this repository does not state or prove:
+
+- **Zero knowledge with simulation extractability.** The adversary of the game never sees a proof of seed. Once
+  users publish proofs, a reduction must simulate them and extract a seed in their presence; knowledge soundness
+  alone does not give this.
+- **Binding to a message.** A proof whose statement is only the public key can be attached to any transaction. It
+  must be a signature of knowledge, bound to the message it authorizes.
+- **The relation is relative to `π`.** Key generation is defined relative to `π`. The relation "the seed gives the
+  public key" is an NP relation only for a fixed permutation, Keccak-f[1600], so the extractor works with the real
+  permutation, as in the instantiation step of the other theorems.
+- **All of key generation.** The relation must check the whole public key. The first 20 bytes of the public key
+  come from one call of `π` on the seed, so a relation that checks only them binds 160 bits.
 
 ## Correctness and signing costs
 

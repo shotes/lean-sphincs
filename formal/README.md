@@ -27,8 +27,8 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
   `depth` of rounds; the multi-user theorems allow every user to sign up to its limit (see [`SECURITYMODEL.md`](SECURITYMODEL.md)
   for the game).
 - `seedRecoveryStandardUsers` and `seedRecoveryAutomatedUsers` (`Statements/SeedRecovery.lean`): seed-recovery
-  resistance under chosen-message attacks in the random permutation model, at 236 bits, with no limit on signing
-  requests: an adversary cannot find a seed for a given public key.
+  resistance under chosen-message attacks in the random permutation model, at 236 bits for one key and a classical
+  adversary, with no limit on signing requests: an adversary cannot find a seed for a given public key.
 - `correctness` (`Statements/Correctness.lean`): for a seed and a message, the signer returns a valid signature, except
   with negligible probability.
 

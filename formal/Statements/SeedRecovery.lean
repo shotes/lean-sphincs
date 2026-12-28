@@ -18,6 +18,13 @@ In the counting mode `{.direct, .signer, .verifier}` (charging the adversary's o
 charged), for every adversary and every `q ≥ 1`, the probability that the adversary recovers a seed
 re-deriving `pk` with charged work at most `q` is at most `q · 2^-236`. The same bound holds in
 every larger mode (`SeedRecoveryResistant.mono_mode`).
+
+The theorems are for one key and a classical adversary. The re-derivation is charged, so the
+advantage is `0` for `q` below the cost of one key generation (`Spec.keygenCalls`: 628,748 calls
+for the standard profile, 643,825,664 for the automated one), and the bound has content only above
+it. The number 236 is not tight: the proof charges every signing request the largest cost of a
+signature and bounds their number by the smallest, a loss of about 17.8 bits against the ceiling of
+256 bits (`SECURITYMODEL.md`).
 -/
 
 namespace leanSphincs
