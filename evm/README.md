@@ -36,7 +36,7 @@ verify(bytes calldata pk, bytes calldata message, bytes calldata sig) external p
 Selector: `0xde8f50a1` (computed in `asm/main.eas` via `.selector("verify(bytes,bytes,bytes)")`).
 
 - `pk` is the 40-byte public key `P || root` (20-byte public seed + 20-byte top Merkle root).
-- `message` is the 40-byte message.
+- `message` is the 40-byte message. To sign a transaction, sign a 40-byte collision-resistant hash of everything the signature authorises; a 32-byte hash padded to 40 bytes caps collision resistance at 128 bits (see the [README](../README.md)).
 - `sig` is the 6,772-byte signature `R || FORS || 3 × (WOTS+C || Merkle path)`.
 - Invalid signatures (off-sum codeword or root mismatch) return ABI `false` (32 zero bytes).
 - **Canonical `abi.encodeCall` only**: calldata must be exactly `7,108` bytes (`0x1bc4`) with canonical offsets `(0x60, 0xc0, 0x120)`, lengths `40 / 40 / 6,772`, and all-zero ABI padding (`0xac..0xc4`, `0x10c..0x124`, `0x1bb8..0x1bc4`). Wrong argument lengths (including empty arguments), malformed calldata (non-zero `callvalue`, wrong selector, overflowing/truncated offsets or lengths), non-canonical offsets, dirty ABI padding, truncated tail padding (`7,096..7,107` B), and trailing bytes (`> 7,108` B) all revert. Standard Solidity callers (`ILeanSphincs.verify`, `abi.encodeCall`) always emit this exact 7,108-byte canonical encoding; raw forwarders must not pass deduplicated/reordered tails, dirty padding, truncated tails, or trailing bytes.

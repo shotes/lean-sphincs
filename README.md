@@ -22,6 +22,13 @@ A signing limit counts every signing request for the key of the forgery, includi
 requests that return no signature ([formal/SECURITYMODEL.md](formal/SECURITYMODEL.md)). The reference signer and
 verifier do not enforce the limits.
 
+The message is 40 bytes, and the scheme signs it as given. To sign a transaction or any other statement, sign a
+40-byte collision-resistant hash of everything the signature authorises (for example the chain id, the account, the
+nonce and the purpose): two statements with the same hash share every signature. A 40-byte hash gives up to 160 bits
+of collision resistance. A 32-byte hash, such as Keccak-256, an EIP-712 digest or ERC-4337's `userOpHash`, padded
+to 40 bytes still verifies, but gives at most 128 bits by the birthday bound. [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
+forms the message this way (`compute_sig_hash_40`, a 40-byte SHAKE256 output).
+
 A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 [EIP-8038](https://eips.ethereum.org/EIPS/eip-8038#parameters) raises that surcharge to 2,900 gas
 (3,000 cold versus 100 warm).
