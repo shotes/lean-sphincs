@@ -30,7 +30,11 @@ open Model
 /-- In the random permutation model, the standard profile has 159 bits of security for one user in
 the counting mode `{direct, verifier}`: for every adversary and every `q ≥ 1`, the probability that
 the adversary forges with at most 130,687 signing requests and with at most `q` calls of `π` and
-`π⁻¹`, its own and those of the final verification, is at most `q · 2^-159`. -/
+`π⁻¹`, its own and those of the final verification, is at most `q · 2^-159`.
+
+A verification that accepts makes exactly 920 calls of `π` (`Spec.verify_accept_calls_eq`), so the
+event is empty for `q < 920`. In the mode `{direct}` the bound is `(q + 920) · 2^-159`
+(`SECURITYMODEL.md`). -/
 theorem unforgeabilityStandardUsers :
     StronglyUnforgeable (Spec.scheme .standard)
       (maxUsers := 1)
@@ -44,7 +48,11 @@ theorem unforgeabilityStandardUsers :
 /-- In the random permutation model, the automated profile has 159 bits of security for one user in
 the counting mode `{direct, verifier}`: for every adversary and every `q ≥ 1`, the probability that
 the adversary forges with at most 33,981,680 signing requests and with at most `q` calls of `π` and
-`π⁻¹`, its own and those of the final verification, is at most `q · 2^-159`. -/
+`π⁻¹`, its own and those of the final verification, is at most `q · 2^-159`.
+
+A verification that accepts makes exactly 920 calls of `π` (`Spec.verify_accept_calls_eq`), so the
+event is empty for `q < 920`. In the mode `{direct}` the bound is `(q + 920) · 2^-159`
+(`SECURITYMODEL.md`). -/
 theorem unforgeabilityAutomatedUsers :
     StronglyUnforgeable (Spec.scheme .automated)
       (maxUsers := 1)

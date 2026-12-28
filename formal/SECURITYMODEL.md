@@ -69,6 +69,28 @@ Our one-user SUF-CMA theorems use their counting mode `{q_H, q_Ver}`: `q` counts
 random permutation oracle (`π` and `π⁻¹`), and also the 920 calls to `π` that are needed to verify the forgery (see
 `QueryKind`). In their most conservative mode, `{q_H}`, our bound becomes `(q + 920) / 2^159`.
 
+A verification that accepts makes exactly 920 calls, and all of them count toward `q`. So in the one-user theorems
+the event is empty for `q < 920`, and the bound `q / 2^159` has content only from `q = 920` on. The bound in the
+mode `{q_H}` (`{direct}`) is not a headline theorem: it follows from the one-user theorems and the verification
+cost of `Statements/Costs.lean`, and is stated only here. Read as `q / 2^k` for every `q ≥ 1`, it gives
+`159 − log₂ 921 ≈ 149.15` bits; for `q ≥ 920` it is at most `q / 2^158`.
+
+### How close the signing limits are to 159 bits
+
+The signing limits are set by the FORS term: the probability that a digest call of the adversary falls on a FORS
+instance whose selected leaves were all opened by earlier signatures. At the limit, this probability per digest call
+is about `2^-161.24` for `standard` (130,687 signatures) and `2^-159.35` for `automated` (33,981,680 signatures),
+computed with the formula of the SPHINCS+ submission (v3.1, §7.1.1) for `t = 2^10`, `k = 17` and `2^20` or `2^30`
+kept FORS instances. The largest number of signatures for which this probability stays at most `2^-159` is 180,621
+for `standard` and 36,330,576 for `automated`. The automated limit is 93.5% of it, so the 159 bits of the
+automated profile are nearly tight: an adversary that takes all the signatures and then makes `q` digest calls
+forges with probability about `q · 2^-159.35`. The attack needs about `2^43.5` calls of the signer, which the mode
+`{direct, verifier}` does not charge.
+
+That this attack is the best one is a heuristic. The submission's formula adds the FORS term to `2^-160`, for a
+call that hits a given 160-bit hash value, and gives 159.49 bits for `standard` and 158.64 bits for `automated`.
+These figures estimate an attack; they are not bits in the sense of our theorems, and are not comparable with them.
+
 ## The multi-user theorems
 
 `multiUserUnforgeabilityStandardSignMode` and `multiUserUnforgeabilityAutomatedSignMode` (`Statements/Security.lean`)
