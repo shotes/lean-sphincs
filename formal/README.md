@@ -49,8 +49,10 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 The security game (with several users), what it means that the notions are stated in the random permutation model,
 the definition of bits of security, the multi-user theorems, users of both profiles, seed-recovery resistance, the
-budgets of correctness and of the cost of signing, and the game for quantum adversaries are explained in
-[`SECURITYMODEL.md`](SECURITYMODEL.md).
+budgets of correctness and of the cost of signing, the game for quantum adversaries, and what the theorems leave out
+when the permutation is Keccak-f[1600] are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md).
+
+[`FIPS205.md`](FIPS205.md) lists where the scheme departs from FIPS 205 (SLH-DSA).
 
 [`MODELING.md`](MODELING.md) has the guidelines for defining and stating security notions; contributors, human or
 agent, should read it before changing `Model/`, `Scheme/` or `Statements/`.

@@ -37,6 +37,10 @@ def A : ℕ := 10
 def V : ℕ := 40
 def W : ℕ := 16
 def T : ℕ := 375
+-- The two Keccak-256 inputs without an address, `digest` (`R ‖ P ‖ root ‖ FRAME ‖ m`, 120 bytes) and
+-- the first randomizer of `sign` (`prf ‖ P ‖ FRAME ‖ m`, 112 bytes), are separated from the tweakable
+-- hashes (`P ‖ adrs ‖ …`: 62, 66, 82, 382 or 842 bytes) only by their length. A change of `MSG_LEN`
+-- or of the length of `CONTEXT` must keep both lengths out of that list.
 /-- The bytes of a message. -/
 def MSG_LEN : ℕ := 40
 /-- The bytes of a signature: 6,772. -/
@@ -62,6 +66,7 @@ def Profile.limit : Profile → ℕ
   | .automated => 33_981_680
 
 def TAG : Bytes := "leanSPHINCS".toUTF8.toList
+-- The length of `CONTEXT` enters the input lengths of `digest` and of the first randomizer: see `MSG_LEN`.
 /-- The context of a message, 18 bytes: the parameter set. -/
 def CONTEXT : Bytes := "leanSPHINCS:160-v1".toUTF8.toList
 /-- FIPS 205's framing of a message under a context: `0x00 ‖ len(CONTEXT) ‖ CONTEXT`. -/
