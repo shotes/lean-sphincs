@@ -10,7 +10,7 @@ Checks:
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - formal/leanSphincs.lean imports every module under Model/, Scheme/, Statements/, and Proof/ (and formal/AxiomsCheck.lean imports leanSphincs);
 - evm/sphincs.py, evm/asm/main.eas, and evm/src/LeanSphincs.sol parameters match scripts/scheme.py;
-- evm/sphincs.py verifies the shared KAT vector in evm/test/LeanSphincs.t.sol;
+- evm/sphincs.py accepts every check(...) vector of evm/test/LeanSphincs.t.sol and refuses every refused(...) one;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanSphincs.sol (RUNTIME_CODEHASH) matches evm/bytecode/leansphincs.hex.
 
@@ -207,6 +207,18 @@ if m_kat is not None:
           "evm/sphincs.py rejected pythonKey0_0() KAT from evm/test/LeanSphincs.t.sol")
     check(not sphincs.verify(kat_pk, kat_msg, kat_sig[:-1] + bytes([kat_sig[-1] ^ 1])),
           "evm/sphincs.py accepted tampered pythonKey0_0() KAT")
+
+# Every other vector of the Foundry test: sphincs.verify accepts those of check(...) and refuses those of refused(...).
+vectors = {}
+for m in re.finditer(r"^    function (test_\w+)\(\)[^{]*\{\n(.*?)\n    \}$", test_src, re.M | re.S):
+    name, body = m.groups()
+    parts = [bytes.fromhex(h) for h in re.findall(r'hex"([0-9a-fA-F]*)"', body)]
+    if len(parts) == 3 and re.match(r"\s*(check|refused)\(", body):
+        vectors[name] = (*parts, body.lstrip().startswith("check("))
+check(len(vectors) >= 39, f"found only {len(vectors)} vectors in evm/test/LeanSphincs.t.sol")
+for name, (pk, msg, sig, accepted) in vectors.items():
+    check(sphincs.verify(pk, msg, sig) == accepted,
+          f"evm/sphincs.py {'rejected' if accepted else 'accepted'} {name}() of evm/test/LeanSphincs.t.sol")
 
 make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
 check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
