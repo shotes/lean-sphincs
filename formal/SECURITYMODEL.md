@@ -160,6 +160,17 @@ requests for the users of the other profile at no cost, and each of them costs t
 So it suffices to prove multi-user security for each profile separately, and a generic composition lemma, without
 complicating the underlying security proofs. This is a sketch: the composition lemma is not formalized yet.
 
+The multi-user theorems are stated in the mode `{direct, signingRequests, verifier}`, which charges neither key
+generation nor the signer's calls of `π`. In that mode the condition above does not hold: the calls of `π` that a
+reduction makes to generate the keys of the other profile's users and to sign for them are its own calls, but they
+were not charged to `A`. So the sketch gives
+security for a mix of profiles only in a larger mode, one that also charges `keygen` and `signer`, not in the mode
+of `Statements/Security.lean`. No definition of `Model/` has a game with users of both profiles.
+
+A game with users of both profiles would still give each user its own seed. One seed used to generate a key under
+each profile gives two public keys from the same secret; no game of `Model/` has such a pair, and the reduction
+above cannot simulate the other key without the seed of the user it attacks. This use is not covered.
+
 ## Seed-recovery resistance
 
 `Model/SeedRecovery.lean` defines another security notion, and `Statements/SeedRecovery.lean` proves it for both
