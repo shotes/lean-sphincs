@@ -1,4 +1,5 @@
-"""Tests of the reference signer's input checks and search bounds: `python3 -m unittest discover -s evm`."""
+"""Tests of the reference signer's input checks, its search bounds, and the vectors it shares with formal/Tests/Spec.lean:
+`python3 -m unittest discover -s evm`."""
 from contextlib import contextmanager
 import os
 import re
@@ -224,6 +225,50 @@ class SpecificationConstantTests(unittest.TestCase):
         profiles = re.search(r"^def Profile\.b : Profile → ℕ\n"
                              r"  \| \.standard => (\d+)\n  \| \.automated => (\d+)$", spec, re.M)
         self.assertEqual((sphincs.STANDARD, sphincs.AUTOMATED), tuple(int(b) for b in profiles.groups()))
+
+
+class SpecificationVectorTests(unittest.TestCase):
+    """keygen() and sign() against the parts of key generation and signing that formal/Tests/Spec.lean evaluates
+    with `Spec` on the seed 80 81 … 9f and the message a0 a1 … c7, read from that file. No #guard evaluates
+    `Spec.keygen` or `Spec.sign` whole (it takes over half an hour in Lean), nor does this test run keygen() whole
+    (the 2^10 kept leaves take minutes here): it holds the steps of both to the values `Spec` gives there."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "formal", "Tests",
+                                 "Spec.lean"), encoding="utf-8").read()
+        cls.hex = {name: bytes.fromhex(h) for name, h in re.findall(r'^def (\w+) : Bytes := hex "([0-9a-f]*)"$', spec, re.M)}
+        cls.surrogates = [bytes.fromhex(h) for h in re.findall(
+            r'hex "([0-9a-f]*)"', re.search(r"^def surrogates : List Bytes := \[(.*?)\]$", spec, re.M | re.S).group(1))]
+        cls.wots_pks = {int(j): bytes.fromhex(h) for j, h in re.findall(
+            r'^#guard run \(wotsPk P seed 2 0 (\d+)\) = hex "([0-9a-f]*)"$', spec, re.M)}
+        cls.seed = bytes(range(0x80, 0x80 + sphincs.SEED_LEN))
+        cls.message = bytes(range(0xa0, 0xa0 + sphincs.MSG_LEN))
+
+    def test_keygen_reaches_the_public_key(self):
+        # The kept part of the top tree is replaced by its root at height 10; the rest of keygen() runs as is.
+        kept = [[]] * sphincs.STANDARD + [[self.hex["keptRoot"]]]
+        with (
+            patch.object(sphincs, "wots_pk", return_value=bytes(sphincs.N)),
+            patch.object(sphincs, "merkle", return_value=kept),
+        ):
+            pk, (_, P, prf, root, b, _, surrogates) = sphincs.keygen(self.seed, sphincs.STANDARD)
+        self.assertEqual(pk, self.hex["publicKey"])
+        self.assertEqual((P, prf, root, b), (self.hex["P"], self.hex["prf"], self.hex["root"], sphincs.STANDARD))
+        self.assertEqual(len(self.surrogates), sphincs.LAYERS[2] - sphincs.STANDARD)
+        self.assertEqual(surrogates, self.surrogates)
+
+    def test_top_one_time_keys(self):
+        self.assertEqual(sorted(self.wots_pks), [0, 2**sphincs.STANDARD - 1])
+        for j, want in self.wots_pks.items():
+            with self.subTest(leaf=j):
+                self.assertEqual(sphincs.wots_pk(self.hex["P"], self.seed, 2, 0, j), want)
+
+    def test_randomizer_of_the_signature(self):
+        P, root, R0, R = self.hex["P"], self.hex["root"], self.hex["R0"], self.hex["R"]
+        self.assertEqual(sphincs.keccak256(self.hex["prf"] + P + sphincs.FRAME + self.message)[:sphincs.N], R0)
+        selected = sphincs.randomizer(P, root, sphincs.STANDARD, self.message, int.from_bytes(R0, "big"))
+        self.assertEqual(selected[0], R)
 
 
 if __name__ == "__main__":
