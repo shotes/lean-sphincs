@@ -60,12 +60,16 @@ agent, should read it before changing `Model/`, `Scheme/` or `Statements/`.
 ```sh
 lake exe cache get    # Mathlib's prebuilt files
 lake build            # every proof
+lake build Challenge  # the statements of Challenge.lean, with `sorry` proofs
+lake env lean --run scripts/CheckChallenge.lean   # Challenge.lean states the theorems that leanSphincs proves
+lake env lean --run scripts/CheckKernel.lean      # the kernel checks every declaration of leanSphincs again
 lake comparator       # sandboxed statement, axiom, and kernel check against Challenge.lean (needs bwrap)
 ```
 
 The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanSphincs.lean` imports, use only
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
-are stated with are the ones written there) and the known answers of `Tests/`.
+are stated with are the ones written there, and `Model/` and `Scheme/` declare no instance other than those it
+lists) and the known answers of `Tests/`.
 
 `Challenge.lean` (configured by `comparator.json`) states all 17 headline theorems using only `Model/` and
 `Scheme/Spec.lean`, with no `Proof/` imports. Running `lake comparator` independently verifies in a `bwrap`
@@ -73,6 +77,16 @@ sandbox that `leanSphincs` proves those exact statements using only `[propext, Q
 closing `lake build`-only gaps such as `debug.skipKernelTC` or instance/delaborator overrides in `Proof/`.
 (`leanchecker-paranoid` and `lean4lean` also accept the export, whereas full `--paranoid` currently fails on
 Lean 4.36.0 due to a stack overflow in `nanoda` and rejections in `con-leche`/`con-ron`.)
+
+`scripts/CheckChallenge.lean` and `scripts/CheckKernel.lean` run two parts of `lake comparator` without its
+sandbox, from the files `lake build` wrote, and CI runs them on every change to `formal/`. The first fails if a
+statement of `Challenge.lean`, or a definition it is stated with, differs from the one in `leanSphincs`; it takes
+about 10 seconds. The second sends every declaration of `Model/`, `Scheme/`, `Statements/` and `Proof/` to the
+kernel again; it takes about 2.5 minutes in 8 threads, and does not check Mathlib or the other packages again.
+The guards of `leanSphincs.lean` and `StatementsCheck.lean`, and `scripts/check.py`, see `debug.skipKernelTC`
+only where a file, `lakefile.toml` or the command line sets it. A command that adds a declaration with the
+kernel check off for that one declaration passes them; `CheckKernel.lean` and `lake comparator` reject it.
+`lake comparator` runs nightly on `main`.
 
 `python3 scripts/certificates.py regen` regenerates every certificate file in `Proof/Certificates/H30/`
 (`B30` at 33,981,680 signatures, `B20` at 130,687 signatures including its tail heavy cover) and
