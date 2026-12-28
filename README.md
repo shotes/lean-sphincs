@@ -33,6 +33,16 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 [EIP-8038](https://eips.ethereum.org/EIPS/eip-8038#parameters) raises that surcharge to 2,900 gas
 (3,000 cold versus 100 warm).
 
+The calldata figure is for a transaction whose data is only the canonical 7,108-byte `verify` call to a cold
+contract. After Glamsterdam it is 15,000 + 64 × 7,108 = 469,912 gas: the call-data floor of 64 gas per byte of
+[EIP-7976](https://eips.ethereum.org/EIPS/eip-7976), and the base cost of 12,000 plus the cold account access of
+3,000 of [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780). On Prague the floor of
+[EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) binds: for the test vector `pythonKey0_0` of
+[evm/test/LeanSphincs.t.sol](evm/test/LeanSphincs.t.sol) the call has 276 zero and 6,832 non-zero bytes, which
+is 27,604 tokens, and the floor 21,000 + 10 × 27,604 = 297,040 gas exceeds the standard cost of
+21,000 + 4 × 27,604 = 131,416 gas plus execution. Other signatures move the Prague figure by a few hundred gas. A
+transaction that wraps the call, or carries the signature in another way, costs something else.
+
 ## Start here
 
 | Task                       | Read                                                           |
