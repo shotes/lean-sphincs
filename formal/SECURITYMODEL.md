@@ -69,6 +69,28 @@ Our one-user SUF-CMA theorems use their counting mode `{q_H, q_Ver}`: `q` counts
 random permutation oracle (`π` and `π⁻¹`), and also the 920 calls to `π` that are needed to verify the forgery (see
 `QueryKind`). In their most conservative mode, `{q_H}`, our bound becomes `(q + 920) / 2^159`.
 
+A verification that accepts makes exactly 920 calls, and all of them count toward `q`. So in the one-user theorems
+the event is empty for `q < 920`, and the bound `q / 2^159` has content only from `q = 920` on. The bound in the
+mode `{q_H}` (`{direct}`) is not a headline theorem: it follows from the one-user theorems and the verification
+cost of `Statements/Costs.lean`, and is stated only here. Read as `q / 2^k` for every `q ≥ 1`, it gives
+`159 − log₂ 921 ≈ 149.15` bits; for `q ≥ 920` it is at most `q / 2^158`.
+
+### How close the signing limits are to 159 bits
+
+The signing limits are set by the FORS term: the probability that a digest call of the adversary falls on a FORS
+instance whose selected leaves were all opened by earlier signatures. At the limit, this probability per digest call
+is about `2^-161.24` for `standard` (130,687 signatures) and `2^-159.35` for `automated` (33,981,680 signatures),
+computed with the formula of the SPHINCS+ submission (v3.1, §7.1.1) for `t = 2^10`, `k = 17` and `2^20` or `2^30`
+kept FORS instances. The largest number of signatures for which this probability stays at most `2^-159` is 180,621
+for `standard` and 36,330,576 for `automated`. The automated limit is 93.5% of it, so the 159 bits of the
+automated profile are nearly tight: an adversary that takes all the signatures and then makes `q` digest calls
+forges with probability about `q · 2^-159.35`. The attack needs about `2^43.5` calls of the signer, which the mode
+`{direct, verifier}` does not charge.
+
+That this attack is the best one is a heuristic. The submission's formula adds the FORS term to `2^-160`, for a
+call that hits a given 160-bit hash value, and gives 159.49 bits for `standard` and 158.64 bits for `automated`.
+These figures estimate an attack; they are not bits in the sense of our theorems, and are not comparable with them.
+
 ## The multi-user theorems
 
 `multiUserUnforgeabilityStandardSignMode` and `multiUserUnforgeabilityAutomatedSignMode` (`Statements/Security.lean`)
@@ -82,6 +104,34 @@ multi-user setting the adversary can cause Alice to sign as many times as it wan
 that gets attacked. This unlimited signing is an issue: the proof replaces the hash function with random oracles, and
 this step loses `Q² / 2^509`, where `Q` is the number of `π` calls of all parties. If we did not count the signing
 requests, the adversary could use them to bloat up that term and reduce security.
+
+Charging the signing requests linearly has a cost: an adversary that only asks every user for its limit of
+signatures has already spent `q ≥ users · limit`. At `2^40` users that is `2^57.00` for `standard` and `2^65.02`
+for `automated`, so the bound is at least `2^-83.00` and `2^-78.98` however few calls of `π` the adversary makes.
+In the proof, the signing requests enter only through the term `Q² / 2^509`: for the signatures of `2^40` users at
+their limit, with the signing costs of `Statements/Costs.lean`, that term is below `2^-340`.
+
+### Bits on one scale
+
+Security in a counting mode implies security in every larger mode, and security for `N` users implies it for fewer.
+So the one-user theorems also hold in the mode `{direct, signingRequests, verifier}`, and all the theorems can be
+read in that mode:
+
+| Users | `standard` | `automated` | From |
+|---|---|---|---|
+| 1 | 159 | 159 | `unforgeabilityStandardUsers`, `unforgeabilityAutomatedUsers` |
+| up to `2^10` | 154 | 155 | the multi-user theorems |
+| up to `2^20` | 148 | 151 | the multi-user theorems |
+| up to `2^30` | 144 | 147 | the multi-user theorems |
+| up to `2^40` | 140 | 144 | the multi-user theorems |
+
+The loss with many users comes from `coverMax` (`Proof/MultiUser/Cover/Covered.lean`): an adversary that sees the
+signatures of all users attacks the key whose signatures cover the largest fraction of digests, so the bound pays
+the expected maximum over users of that fraction, not a factor for multi-target search. A key keeps only `2^20` or
+`2^30` FORS instances, so this maximum grows with the number of users. The multi-user proof also pays `6 / 2^160` per
+hash call for the 160-bit values (`Proof/MultiUser/Reduction/ForgeryBound.lean`); with this term the multi-user
+theorems give at most 157 bits even for one user, which is why the table takes the one-user row from the one-user
+theorems.
 
 ### One profile for all users
 
@@ -110,6 +160,17 @@ requests for the users of the other profile at no cost, and each of them costs t
 So it suffices to prove multi-user security for each profile separately, and a generic composition lemma, without
 complicating the underlying security proofs. This is a sketch: the composition lemma is not formalized yet.
 
+The multi-user theorems are stated in the mode `{direct, signingRequests, verifier}`, which charges neither key
+generation nor the signer's calls of `π`. In that mode the condition above does not hold: the calls of `π` that a
+reduction makes to generate the keys of the other profile's users and to sign for them are its own calls, but they
+were not charged to `A`. So the sketch gives
+security for a mix of profiles only in a larger mode, one that also charges `keygen` and `signer`, not in the mode
+of `Statements/Security.lean`. No definition of `Model/` has a game with users of both profiles.
+
+A game with users of both profiles would still give each user its own seed. One seed used to generate a key under
+each profile gives two public keys from the same secret; no game of `Model/` has such a pair, and the reduction
+above cannot simulate the other key without the seed of the user it attacks. This use is not covered.
+
 ## Seed-recovery resistance
 
 `Model/SeedRecovery.lean` defines another security notion, and `Statements/SeedRecovery.lean` proves it for both
@@ -130,15 +191,42 @@ It differs from strong unforgeability as follows:
   final key generation. The key generation at the start of the game is not charged.
 - **The bound.** Bits of security are defined as for unforgeability, with the bound on the work as part of the
   event: `k` bits means that for every adversary and every `q ≥ 1`, the probability of winning with work at most `q`
-  is at most `q / 2^k`.
+  is at most `q / 2^k`. A winning run always includes the final key generation, which makes 628,748 calls for
+  `standard` and 643,825,664 for `automated` (`Statements/Costs.lean`). So the event is empty, and the advantage is
+  0, for `q` below these numbers, and the bound has content only above them. The best generic attack, guessing
+  seeds, succeeds with probability about `(q − K) / 2^256`, where `K` is the cost of one key generation.
 
-`seedRecoveryStandardUsers` and `seedRecoveryAutomatedUsers` give 236 bits for either profile.
+`seedRecoveryStandardUsers` and `seedRecoveryAutomatedUsers` give 236 bits for either profile, for one key and a
+classical adversary in the random permutation model.
+
+- **236 is not tight.** The proof bounds the number of signing requests by `(q − K) / 76,663`, where 76,663 is the
+  fewest calls of `π` that a signature makes, and charges each request a bound on the calls of any signature,
+  17,180,024,328 (four searches of `2^32` attempts, and 155,144 further calls). The ratio of the two is about
+  224,098, or 17.8 bits. A proof that bounds the calls of all parties by the calls actually charged, `q` and the two
+  key generations, would give 253 bits with the same terms. The ceiling is 256 bits, the size of the seed.
+- **Many keys.** With `U` independent keys, one call of `π` tests a guessed seed against every key, so `q` guesses
+  find a seed of one of them with probability about `U · q / 2^256`. At `2^40` keys no level above 216 bits can
+  hold. There is no seed-recovery theorem for more than one key, nor for one seed used under both profiles.
+- **Quantum adversaries.** There is no seed-recovery theorem in the quantum random permutation model. A generic
+  quantum search over a 256-bit seed costs on the order of `2^128` queries.
 
 The notion is there for a future in which 159 bits of unforgeability are no longer enough. A user could then prove
 knowledge of a seed for its public key with a non-interactive argument of knowledge (a proof of seed), and the
 security of that proof reduces to this game: the statement is the public key, and a witness is any seed from which
 key generation gives it. We do not formalize proofs of seed or arguments of knowledge; the game is what such a
-construction would rely on.
+construction would rely on. The game is necessary for a proof of seed at 236 bits, not sufficient. The construction
+also needs the following, which this repository does not state or prove:
+
+- **Zero knowledge with simulation extractability.** The adversary of the game never sees a proof of seed. Once
+  users publish proofs, a reduction must simulate them and extract a seed in their presence; knowledge soundness
+  alone does not give this.
+- **Binding to a message.** A proof whose statement is only the public key can be attached to any transaction. It
+  must be a signature of knowledge, bound to the message it authorizes.
+- **The relation is relative to `π`.** Key generation is defined relative to `π`. The relation "the seed gives the
+  public key" is an NP relation only for a fixed permutation, Keccak-f[1600], so the extractor works with the real
+  permutation, as in the instantiation step of the other theorems.
+- **All of key generation.** The relation must check the whole public key. The first 20 bytes of the public key
+  come from one call of `π` on the seed, so a relation that checks only them binds 160 bits.
 
 ## Correctness and signing costs
 
@@ -238,3 +326,7 @@ As in the classical game, the game records every kind of work, so that theorems 
 mode can be stated with the same `advantage` (for instance, one that also charges the adversary for
 the signers' calls of `π`). Currently, all quantum theorems use the mode `{.direct}`, so these
 calls are not part of the work that `q` limits.
+
+The quantum theorems give a formula in `q` and `depth`, not a number of bits (`MODELING.md`, §4). No target level
+for quantum adversaries, such as a NIST category, is stated. The game depends on definitions of VCVio and of the
+packages it builds on, QuantumFoundations, PolyFun and Cslib; the docstrings of `Model/Quantum/` list them.

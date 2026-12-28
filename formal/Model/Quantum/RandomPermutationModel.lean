@@ -18,9 +18,16 @@ permutation classically and draw any needed coins uniformly.
 ## External dependencies
 
 Beyond `Model/SignatureScheme.lean`, this module depends on:
-- **VCVio**: `QReg`, `QComp`, `QuantumComp₂`, `QuantumOracleSpec`, `QuantumRuntime`,
-  `SubInstrument`, `SubState.basis`, `QuantumRuntime.evalDist₂`, `QComp.act`, `QComp.coinImpl`,
-  `OracleComp`, `ProbComp`, and `simulateQ`.
+- **VCVio**: `QComp`, `QuantumComp₂`, `QuantumOracleSpec`, `QuantumRuntime`,
+  `QuantumRuntime.evalDist₂`, `QComp.act`, `QComp.coinImpl`, `OracleComp`, `ProbComp`, and
+  `simulateQ`.
+- **QuantumFoundations** (through VCVio): the registers `QReg`, the states `SubState` and
+  `SubState.basis`, the operations `SubInstrument` and `SubInstrument.relabel`, and, under
+  `QuantumRuntime`, `DSubInstrument`, complete positivity `MatrixMap.IsCP` and the Born rule
+  `DSubInstrument.outcomeMeasure`.
+- **PolyFun** (through VCVio): `IPFunctor.IFreeM` and `IPFunctor.FreeM₂`, the free monads under
+  `QuantumComp₂`.
+- **Cslib** (through VCVio): `PFunctor.FreeM`, the free monad under `OracleComp`.
 - **Mathlib**: `MeasurableSpace`, `Equiv.Perm`, `Fintype.card`, `ENNReal`, and finite-type/equiv
   combinators.
 -/

@@ -12,7 +12,8 @@ coins, `π`, `π⁻¹`, and the signing oracle of the SUF-CMA game (`Model/SufCm
 re-deriving a public key from `seed'` yields `pk`. The game counts the work of a run by kind, as the
 SUF-CMA game does; re-derivation calls of `π` are recorded under `QueryKind.verifier`. Security in a
 counting mode bounds, for every adversary, the probability that it wins with work at most `q` in
-that mode.
+that mode. In a mode that charges `.verifier`, a winning run has work at least the cost of the
+re-derivation, so the advantage is `0` below it.
 
 ## Motivation
 
@@ -21,6 +22,14 @@ a proof-of-seed using a sufficiently secure non-interactive argument of knowledg
 yield a higher security level. Concretely, the future proof-of-seed would prove an NP relation with
 `pk` as the statement and any valid `seed` that rederives `pk` as the witness. By knowledge
 soundness, showing such a proof of seed reduces to breaking the game specified here.
+
+The game is necessary for this, not sufficient. The adversary of the game sees no proof of seed, so
+the argument must also be zero knowledge with simulation extractability, so that proofs can be
+simulated and a seed extracted in their presence. It must be bound to a message (a signature of
+knowledge), or a proof could be attached to any transaction. The relation is relative to `π`, so it
+is an NP relation only for a fixed permutation, Keccak-f[1600]. And it must check all of key
+generation: the first 20 bytes of the public key come from one call of `π` on the seed, so a
+relation that checks only them binds 160 bits.
 
 We state the game without explicitly formalizing proof-of-seed or arguments of knowledge, because
 this formalization is about our signature scheme being prepared for the future and not about any choice

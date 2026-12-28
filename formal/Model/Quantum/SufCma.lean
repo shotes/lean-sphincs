@@ -31,7 +31,10 @@ requests across all users (`signingRequests`).
 ## External dependencies
 
 Beyond `Model/Quantum/RandomPermutationModel.lean` and `Model/Costs.lean`, this module depends on:
-- **VCVio**: `QuantumOracleSpec`, `QReg`, `QComp`, `QComp.act`, `QComp.pi`, `SubInstrument.relabel`.
+- **VCVio**: `QuantumOracleSpec`, `QComp`, `QComp.act`, `QComp.pi`.
+- **QuantumFoundations** (through VCVio): `QReg`, `SubInstrument.relabel`.
+- **PolyFun** (through VCVio): the constructors `.pure` and `.liftBind` of `IPFunctor.IFreeM`, on
+  which `runAdversary` matches, and `IPFunctor.FreeM₂.seqPi`, which `QComp.pi` is.
 - **Mathlib**: `ENNReal`, `Finset`, `Finset.sum`.
 -/
 

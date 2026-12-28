@@ -93,7 +93,9 @@ operating system honours a master key string of the app's own.
 - **A path of its own.** `1272979177` comes from the scheme's name and is no registered coin type, so the
   prefix that a hardware-wallet app declares for it is not the prefix of another coin's app.
 - **Outside the Lean model.** The theorems take a uniform seed for each key. A derived seed is uniform only
-  as far as HMAC-SHA512 behaves as a random function and the phrase has the entropy of rule 5.
+  as far as HMAC-SHA512 behaves as a random function and the phrase has the entropy of rule 5. The theorems
+  also take one key for each seed: one S used under both profiles (rule 4) gives two public keys from the
+  same seed, which no game of the Lean model has.
 
 ## 6. Test vectors
 
