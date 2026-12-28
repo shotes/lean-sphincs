@@ -10,7 +10,9 @@ Checks:
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - formal/leanSphincs.lean imports every module under Model/, Scheme/, Statements/, and Proof/ (and formal/AxiomsCheck.lean imports leanSphincs);
 - evm/sphincs.py, evm/asm/main.eas, and evm/src/LeanSphincs.sol parameters match scripts/scheme.py;
-- evm/sphincs.py verifies the shared KAT vector in evm/test/LeanSphincs.t.sol;
+- evm/sphincs.py accepts every check(...) vector of evm/test/LeanSphincs.t.sol and refuses every refused(...) one;
+- the test_lean_* vectors of evm/test/LeanSphincs.t.sol are those of formal/Tests/Spec.lean;
+- the parameter table of README.md matches scripts/scheme.py (all rows but the measured EVM execution gas);
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanSphincs.sol (RUNTIME_CODEHASH) matches evm/bytecode/leansphincs.hex.
 
@@ -208,6 +210,43 @@ if m_kat is not None:
     check(not sphincs.verify(kat_pk, kat_msg, kat_sig[:-1] + bytes([kat_sig[-1] ^ 1])),
           "evm/sphincs.py accepted tampered pythonKey0_0() KAT")
 
+# Every other vector of the Foundry test: sphincs.verify accepts those of check(...) and refuses those of refused(...).
+vectors = {}
+for m in re.finditer(r"^    function (test_\w+)\(\)[^{]*\{\n(.*?)\n    \}$", test_src, re.M | re.S):
+    name, body = m.groups()
+    parts = [bytes.fromhex(h) for h in re.findall(r'hex"([0-9a-fA-F]*)"', body)]
+    if len(parts) == 3 and re.match(r"\s*(check|refused)\(", body):
+        vectors[name] = (*parts, body.lstrip().startswith("check("))
+check(len(vectors) >= 39, f"found only {len(vectors)} vectors in evm/test/LeanSphincs.t.sol")
+for name, (pk, msg, sig, accepted) in vectors.items():
+    check(sphincs.verify(pk, msg, sig) == accepted,
+          f"evm/sphincs.py {'rejected' if accepted else 'accepted'} {name}() of evm/test/LeanSphincs.t.sol")
+
+# The vectors of formal/Tests/Spec.lean, on which Spec.verify is evaluated, are those of the test_lean_* tests.
+lean_src = read("formal", "Tests", "Spec.lean")
+
+
+def lean_bytes(name):
+    m = re.search(rf'^def {name} : Bytes := hex (\(.*?\)|"[0-9a-f]*")$', lean_src, re.M | re.S)
+    check(m is not None, f"could not locate `def {name}` in formal/Tests/Spec.lean")
+    return bytes.fromhex("".join(re.findall(r'"([0-9a-f]*)"', m.group(1)))) if m else b""
+
+
+m_msg = re.search(r"^def message : Bytes := \(ramp (\d+)\)\.map \(· \+ 0x([0-9a-f]+)\)$", lean_src, re.M)
+check(m_msg is not None, "could not locate `def message` in formal/Tests/Spec.lean")
+if m_msg is not None:
+    lean_msg = bytes((i + int(m_msg.group(2), 16)) % 256 for i in range(int(m_msg.group(1))))
+    high = lean_bytes("highSignature")
+    layer1 = sphincs.N + sphincs.K * (sphincs.A + 1) * sphincs.N + 4 + sphincs.V * sphincs.N + sphincs.LAYERS[0] * sphincs.N
+    sum376 = high[:layer1] + lean_bytes("sum376Wots") + high[layer1 + 4 + sphincs.V * sphincs.N:]   # as sum376Signature
+    for name, want in [
+        ("test_lean_signature", (lean_bytes("publicKey"), lean_msg, lean_bytes("signature"), True)),
+        ("test_lean_high_signature", (lean_bytes("highPublicKey"), lean_msg, high, True)),
+        ("test_lean_sum376", (lean_bytes("highPublicKey"), lean_msg, sum376, False)),
+        ("test_lean_root_bit", (lean_bytes("rootBitPublicKey"), lean_msg, lean_bytes("rootBitSignature"), False)),
+    ]:
+        check(vectors.get(name) == want, f"evm/test/LeanSphincs.t.sol {name}() differs from formal/Tests/Spec.lean")
+
 make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
 check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
 
@@ -221,6 +260,22 @@ for name, want in [("PUBLIC_KEY_BYTES", 2 * S.N), ("MESSAGE_BYTES", S.MESSAGE), 
 m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
 check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
       f"evm/src/LeanSphincs.sol RUNTIME_CODEHASH does not match evm/bytecode/leansphincs.hex ({runtime_codehash})")
+
+# ---------------------------------------------------------------- README.md parameter table
+
+readme = read("README.md")
+for prop, want in [
+    ("Construction", f"FORS `k={S.FORS_TREES}, a={S.FORS_HEIGHT}` · hypertree `h={'+'.join(map(str, S.LAYERS))}` · "
+                     f"WOTS+C `v={S.CHAINS}, w={S.CHAIN_LENGTH}, T={S.TARGET_SUM}`"),
+    ("Signing limits", f"{S.LIMITS[S.STANDARD]:,} (standard) / {S.LIMITS[S.AUTOMATED]:,} (automated) signing requests per key"),
+    ("Signature", f"{S.SIZE:,} B"),
+    ("Keys", f"{2 * S.N} B public key, {S.SEED} B secret seed"),
+    ("Message", f"{S.MESSAGE} B"),
+    # EIP-2780's base cost of 15,000 gas plus EIP-7976's floor of 64 gas per byte of calldata
+    ("EVM calldata", f"{15_000 + 64 * S.CALLDATA:,} gas floor (after Glamsterdam; absorbs execution)"),
+]:
+    m = re.search(rf"^\| {re.escape(prop)} +\| (.*?) *\|$", readme, re.M)
+    check(m is not None and m.group(1) == want, f"README.md parameter table: {prop} does not read `{want}`")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
