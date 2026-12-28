@@ -105,6 +105,34 @@ that gets attacked. This unlimited signing is an issue: the proof replaces the h
 this step loses `Q² / 2^509`, where `Q` is the number of `π` calls of all parties. If we did not count the signing
 requests, the adversary could use them to bloat up that term and reduce security.
 
+Charging the signing requests linearly has a cost: an adversary that only asks every user for its limit of
+signatures has already spent `q ≥ users · limit`. At `2^40` users that is `2^57.00` for `standard` and `2^65.02`
+for `automated`, so the bound is at least `2^-83.00` and `2^-78.98` however few calls of `π` the adversary makes.
+In the proof, the signing requests enter only through the term `Q² / 2^509`: for the signatures of `2^40` users at
+their limit, with the signing costs of `Statements/Costs.lean`, that term is below `2^-340`.
+
+### Bits on one scale
+
+Security in a counting mode implies security in every larger mode, and security for `N` users implies it for fewer.
+So the one-user theorems also hold in the mode `{direct, signingRequests, verifier}`, and all the theorems can be
+read in that mode:
+
+| Users | `standard` | `automated` | From |
+|---|---|---|---|
+| 1 | 159 | 159 | `unforgeabilityStandardUsers`, `unforgeabilityAutomatedUsers` |
+| up to `2^10` | 154 | 155 | the multi-user theorems |
+| up to `2^20` | 148 | 151 | the multi-user theorems |
+| up to `2^30` | 144 | 147 | the multi-user theorems |
+| up to `2^40` | 140 | 144 | the multi-user theorems |
+
+The loss with many users comes from `coverMax` (`Proof/MultiUser/Cover/Covered.lean`): an adversary that sees the
+signatures of all users attacks the key whose signatures cover the largest fraction of digests, so the bound pays
+the expected maximum over users of that fraction, not a factor for multi-target search. A key keeps only `2^20` or
+`2^30` FORS instances, so this maximum grows with the number of users. The multi-user proof also pays `6 / 2^160` per
+hash call for the 160-bit values (`Proof/MultiUser/Reduction/ForgeryBound.lean`); with this term the multi-user
+theorems give at most 157 bits even for one user, which is why the table takes the one-user row from the one-user
+theorems.
+
 ### One profile for all users
 
 The multi-user game runs one `scheme`, so all users use the same profile: all users are `standard`, or all are `automated`.
