@@ -214,6 +214,24 @@ We do not make any claims about security of the scheme with respect to such prop
 use a collision search to break MBS (one of the BUFF properties) with effort significantly below `2^100`. Applications
 that need such properties must get them in another way, e.g., by applying the paper's BUFF transform.
 
+## Fault attacks not covered
+
+The model has no faults: the signer computes every value correctly. The signer rebuilds the trees of layers 0 and 1
+of the hypertree at every signature (`signLayer` in `Scheme/Spec.lean`), and the root of each is the value that the
+one-time key of the next layer signs. A fault during a rebuild gives a wrong root, which the next layer's one-time
+key then signs correctly, so that key has signed two values. This is the precondition of the grafting attacks on
+SPHINCS: Castelnovi, Martinelli and Prest, [*Grafting Trees: a Fault Attack against the SPHINCS
+framework*](https://eprint.iacr.org/2018/102), and Genêt, Kannwischer, Pelletier and McLauchlan, [*Practical
+Fault Injection Attacks on SPHINCS*](https://eprint.iacr.org/2018/674), which forge signatures from faulted ones.
+The fixed digit sum of WOTS+C may raise the cost of such a forgery, but does not remove the precondition; this
+repository has no analysis of it. A faulted signature still verifies when the fault lies off the path from the
+signing leaf to the root, so verifying a signature before releasing it does not detect every fault.
+
+Countermeasures that address the precondition are to compute each rebuilt root twice and compare the results before
+the next layer signs, or to keep the signatures of the upper layers from a checked computation, so that a faulted
+root is never signed. The theorems cover neither. Signers that an attacker can fault and ask for repeated signatures,
+such as hardware wallets, are the case this concerns.
+
 ## Quantum adversaries
 
 [`Statements/QuantumSecurity.lean`](Statements/QuantumSecurity.lean) states single-user and multi-user
