@@ -480,12 +480,22 @@ contract LeanSphincsTest {
         (bool okNoVal, bytes memory ret) = address(v).call(validCall);
         require(okNoVal && abi.decode(ret, (bool)), "valid call without value rejected");
 
-        // Wrong selector or any non-canonical head offset on exact 7,108-byte calldata must revert
-        uint256[4] memory headOffsets = [uint256(0x00), 0x23, 0x43, 0x63];
-        for (uint256 i = 0; i < headOffsets.length; i++) {
-            validCall[headOffsets[i]] ^= 0x01;
-            reverted(validCall, "mutated selector or head offset on 7,108-byte call did not revert");
-            validCall[headOffsets[i]] ^= 0x01;
+        // Every bit of the selector, the three offsets, the three lengths and the three paddings (2,048 bits),
+        // flipped alone on the exact 7,108-byte calldata, must revert: the runtime compares whole words.
+        uint256[2][4] memory spans = [
+            [uint256(0x00), 0x84],      // selector, offsets, pk length
+            [uint256(0xac), 0xe4],      // pk padding, message length
+            [uint256(0x10c), 0x144],    // message padding, sig length
+            [uint256(0x1bb8), 0x1bc4]   // sig padding
+        ];
+        for (uint256 s = 0; s < spans.length; s++) {
+            for (uint256 pos = spans[s][0]; pos < spans[s][1]; pos++) {
+                for (uint256 bit = 0; bit < 8; bit++) {
+                    validCall[pos] ^= bytes1(uint8(1 << bit));
+                    reverted(validCall, "a flipped bit of the head, a length or a padding did not revert");
+                    validCall[pos] ^= bytes1(uint8(1 << bit));
+                }
+            }
         }
     }
 }
