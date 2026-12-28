@@ -5,8 +5,10 @@ hash-based signature scheme for Ethereum. leanSPHINCS is a variant of SLH-DSA (F
 standardized SPHINCS+). It places FORS (17 trees of height 10) under a three-layer hypertree
 (heights 20, 5 and 5) of WOTS+C one-time keys (40 chains of length 16, target sum 375). Its hash
 values are Keccak-256 outputs truncated to 20 bytes, and its keys and secrets are derived with
-SHAKE256. The scheme is specified in Lean 4 (`formal/Scheme/Spec.lean`), comes with Lean 4 proofs of
-its security against classical adversaries in the random permutation model, for one user and for up to 2^40 users, and against quantum
+SHAKE256. The secrets are then hashed with Keccak-256: each one-time chain and FORS leaf starts from a
+secret, and the randomizer of a message is keyed with the secret `prf`. The message digest uses 200 bits
+of an untruncated Keccak-256 output. The scheme is specified in Lean 4 (`formal/Scheme/Spec.lean`),
+comes with Lean 4 proofs of its security against classical adversaries in the random permutation model, for one user and for up to 2^40 users, and against quantum
 adversaries in the quantum random permutation model, and has an on-chain verifier written in Geas EVM
 assembly (`evm/asm/main.eas`).
 

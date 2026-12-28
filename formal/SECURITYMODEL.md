@@ -41,7 +41,9 @@ uniformly random `π` (`runWithRandomPermutation`). All parties use the same `π
 - **Work is counted in calls.** The games count calls of `π` and `π⁻¹`, and signing requests where there are any. The
   adversary's own computation is not counted and not bounded.
 - **Nothing is said about Keccak-f[1600] itself.** A theorem in the RPM bounds attacks that use the permutation only
-  through calls. It gives no bound for an attack that uses the structure of Keccak-f.
+  through calls. It gives no bound for an attack that uses the structure of Keccak-f, or precomputation on it. The
+  last section, [Keccak-f[1600] in place of the random permutation](#keccak-f1600-in-place-of-the-random-permutation),
+  says what this leaves out.
 
 How a notion relates to one without an idealized primitive differs between the notions:
 
@@ -238,3 +240,79 @@ As in the classical game, the game records every kind of work, so that theorems 
 mode can be stated with the same `advantage` (for instance, one that also charges the adversary for
 the signers' calls of `π`). Currently, all quantum theorems use the mode `{.direct}`, so these
 calls are not part of the work that `q` limits.
+
+## Keccak-f[1600] in place of the random permutation
+
+The theorems are for a random permutation `π`. The scheme is used with `π` = Keccak-f[1600], the permutation of
+24 rounds. Every hash of the scheme is a sponge over it: Keccak-256, which is KECCAK[c = 512] with a rate of 136
+bytes, and SHAKE256, which has the same capacity. The tweakable hash `th` keeps the first 20 bytes of a Keccak-256
+output, so its outputs have 160 bits. Its inputs have fixed lengths: `P ‖ adrs ‖ x` is 62 bytes for a chain step or
+a FORS leaf, 66 for the digits of a WOTS+C signature, 82 for a tree node, 382 for the FORS roots and 842 for a WOTS+C
+public key. Of these bytes, only `x` (and the counter of the digits) can be chosen: 20, 24 or 40 bytes, except for
+the FORS roots (340 bytes) and the WOTS+C public key (800 bytes). `verify` rejects a public key, a message or a
+signature of any other length.
+
+### Precomputation
+
+The theorems, classical and quantum, are for an adversary that is fixed before `π` is chosen and gets no
+information about `π` other than through its calls (the advantages of `Model/SufCma.lean` and
+`Model/Quantum/SufCma.lean` are averages over `π` for a given adversary). Keccak-f[1600] is one fixed, public
+permutation, so a real adversary can compute with it before it sees any key, and keep the results. Such
+precomputation is outside the theorems. Bounds proven for a random permutation can be far from the right ones for
+an adversary with precomputation (Coretti, Dodis and Guo,
+[*Non-Uniform Bounds in the Random-Permutation, Ideal-Cipher, and Generic-Group Models*](https://eprint.iacr.org/2018/226),
+Crypto 2018). Every tweakable hash, the digest and the randomizer of the scheme include the 160-bit `P` of the
+key, which key generation derives from the seed. `P` acts as a salt, the usual defence against precomputation. No
+theorem states a bound for an adversary with precomputation.
+
+### Cryptanalysis of Keccak
+
+The Keccak team lists the third-party cryptanalysis of Keccak (<https://keccak.team/third_party.html>) and runs a
+contest on instances of capacity 160 (<https://keccak.team/crunchy_contest.html>). By the listing, the best
+results by number of rounds are as follows.
+
+| Property | Classical | Quantum |
+|---|---|---|
+| Collision | 6 rounds: SHAKE128 (Guo et al., Asiacrypt 2022), SHAKE256 (Zhang, Hou and Liu, Crypto 2024) | 6 rounds: SHAKE128, SHA3-224 and SHA3-256 (Guo et al., Asiacrypt 2022) |
+| Preimage | 5 rounds, for example Keccak[r = 1088, c = 512] at about `2^230` (Lin et al., DCC 2025) | 4 rounds: outputs of 224 to 512 bits (Wang et al., 2022) |
+| Second preimage | 6 to 8 rounds, a gain of a factor of at most 50 at a large cost in memory (Bernstein, 2010) | |
+| Distinguisher on the permutation | 16 rounds (Suryawanshi et al., DCC 2025); zero-sums on all 24 rounds at about `2^1573` | |
+
+The contest's solved challenges reach 6 rounds for a collision and 5 rounds for a preimage. No listed collision or
+preimage attack reaches 7 rounds. The best 4-round preimage attack on Keccak[r = 1088, c = 512] costs about
+`2^214`.
+
+None of these results is for the instance of the scheme, Keccak[r = 1088, c = 512] with the output truncated to
+160 bits and inputs of fixed, short lengths. The listed results for capacity 512 are for Keccak-256, SHA3-256 and
+SHAKE256, not for a 160-bit output; the contest instances have a 160-bit output but capacity 160. So the margin
+for the scheme's instance is inferred from results on other instances. The 4- and 5-round preimage attacks on
+Keccak[r = 1088, c = 512] cost more than `2^160`, the generic cost of a preimage of a 160-bit output; whether their
+techniques do better on a 160-bit target has not been analysed.
+
+The random permutation model does not capture the structure of Keccak-f: that it is one fixed, public permutation,
+that its round function is quadratic, and the zero-sum distinguishers on all 24 rounds. These distinguishers are
+not known to affect the security of the hash functions.
+
+### Secret inputs to Keccak-256
+
+Key generation derives `P` and the randomizer key `prf` from the seed with SHAKE256, and the WOTS+C and FORS secrets
+and the surrogates are SHAKE256 outputs too. These secrets are then hashed with Keccak-256: each WOTS+C chain starts
+from a secret, each FORS leaf is the hash of a secret, and the first randomizer of a signature is
+`Keccak-256(prf ‖ P ‖ FRAME ‖ m)`. Almost all the hashing of the signer that depends on its secrets is Keccak-256.
+A signer that protects its hashing against side channels must protect Keccak-256, not only SHAKE256. The digest of
+a message uses 200 bits of an untruncated Keccak-256 output: 170 bits for the FORS indices and 30 bits for the
+index of the hypertree leaf.
+
+### The randomizer key
+
+The secrecy of `prf` is needed for the proven security level. An adversary that knows `prf` (with the public `P`
+and `root`) can compute the signer's randomizer, and so the digest, of any message without asking for its
+signature. It can choose one leaf of the hypertree and ask only for signatures of messages that the signer would
+sign with that leaf, so all of them reveal secrets of the same 17 FORS trees. It then searches for a message and a
+randomizer of its own whose digest gives the same leaf and only revealed FORS secrets, and copies the hypertree
+part of an earlier signature. Each message on the chosen leaf costs about `2^30` hash calls to find, and after `r`
+such signatures the search costs about `2^30 / (1 − (1 − 2^−10)^r)^17` hash calls. The total is smallest near
+`r = 1,375` signing requests, at about `2^40.6` hash calls, well within the signing limit of either profile. This
+is an estimate in calls of the digest, not an attack run at the real parameters. So an implementation must protect
+`prf` like the seed. The deterministic variant of SLH-DSA has the same structure: its randomizer depends only on
+`SK.prf`, `PK.seed` and the message. In its hedged variant, the randomizer also depends on fresh randomness.
