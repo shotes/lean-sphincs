@@ -1288,6 +1288,34 @@ fun {Seed PublicKey SecretKey Message Signature} [DecidableEq Message] [Decidabl
 #guard_msgs (whitespace := lax) in
 #print leanSphincs.Model.Quantum.StronglyUnforgeable
 
+/-! ## The instances of the model
+
+`#print` does not show which instance an operation such as `+` or `=` uses, so an instance added to
+`Model/` or `Scheme/` could change a definition above without changing its text. The command lists every
+declaration of these modules whose type is a class: a new instance, global, scoped or local, fails it. -/
+
+/--
+info: leanSphincs.Model.Quantum.instAddQuantumOracleSpec_model
+leanSphincs.Model.Quantum.instDecidableEqQueryKind
+leanSphincs.Model.instDecidableEqPermutationQuery
+leanSphincs.Model.instDecidableEqPermutationQuery.decEq
+leanSphincs.Model.instDecidableEqQueryKind
+leanSphincs.Spec.instDecidableEqProfile
+-/
+#guard_msgs in
+open Lean Meta in
+run_cmd Elab.Command.liftTermElabM do
+  let env ← getEnv
+  let mut found := #[]
+  for (name, info) in env.constants.map₁.toList do
+    let some idx := env.getModuleIdxFor? name | continue
+    let mod := env.header.moduleNames[idx.toNat]!
+    unless (`Model).isPrefixOf mod || (`Scheme).isPrefixOf mod do continue
+    unless name.isInternal do
+      if (← forallTelescopeReducing info.type fun _ body => isClass? body).isSome then
+        found := found.push name.toString
+  logInfo (String.intercalate "\n" (found.qsort (· < ·)).toList)
+
 /-! ## The parameters of the two keys -/
 
 example : @leanSphincs.Params.signatureLimit leanSphincs.standardUsersKey = 130687 := rfl
