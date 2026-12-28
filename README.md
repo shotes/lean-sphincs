@@ -32,6 +32,7 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 | -------------------------- | -------------------------------------------------------------- |
 | Implement the scheme       | [formal/Scheme/Spec.lean](formal/Scheme/Spec.lean) (normative) |
 | Check the security claims  | [formal/README.md](formal/README.md)                           |
+| Compare with FIPS 205      | [formal/FIPS205.md](formal/FIPS205.md)                         |
 | Verify signatures on chain | [evm/README.md](evm/README.md) (reference verifier)            |
 | Produce signatures         | [evm/sphincs.py](evm/sphincs.py) (Python reference signer)     |
 
