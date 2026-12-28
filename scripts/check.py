@@ -11,6 +11,7 @@ Checks:
 - formal/leanSphincs.lean imports every module under Model/, Scheme/, Statements/, and Proof/ (and formal/AxiomsCheck.lean imports leanSphincs);
 - evm/sphincs.py, evm/asm/main.eas, and evm/src/LeanSphincs.sol parameters match scripts/scheme.py;
 - evm/sphincs.py accepts every check(...) vector of evm/test/LeanSphincs.t.sol and refuses every refused(...) one;
+- the test_lean_* vectors of evm/test/LeanSphincs.t.sol are those of formal/Tests/Spec.lean;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanSphincs.sol (RUNTIME_CODEHASH) matches evm/bytecode/leansphincs.hex.
 
@@ -219,6 +220,31 @@ check(len(vectors) >= 39, f"found only {len(vectors)} vectors in evm/test/LeanSp
 for name, (pk, msg, sig, accepted) in vectors.items():
     check(sphincs.verify(pk, msg, sig) == accepted,
           f"evm/sphincs.py {'rejected' if accepted else 'accepted'} {name}() of evm/test/LeanSphincs.t.sol")
+
+# The vectors of formal/Tests/Spec.lean, on which Spec.verify is evaluated, are those of the test_lean_* tests.
+lean_src = read("formal", "Tests", "Spec.lean")
+
+
+def lean_bytes(name):
+    m = re.search(rf'^def {name} : Bytes := hex (\(.*?\)|"[0-9a-f]*")$', lean_src, re.M | re.S)
+    check(m is not None, f"could not locate `def {name}` in formal/Tests/Spec.lean")
+    return bytes.fromhex("".join(re.findall(r'"([0-9a-f]*)"', m.group(1)))) if m else b""
+
+
+m_msg = re.search(r"^def message : Bytes := \(ramp (\d+)\)\.map \(· \+ 0x([0-9a-f]+)\)$", lean_src, re.M)
+check(m_msg is not None, "could not locate `def message` in formal/Tests/Spec.lean")
+if m_msg is not None:
+    lean_msg = bytes((i + int(m_msg.group(2), 16)) % 256 for i in range(int(m_msg.group(1))))
+    high = lean_bytes("highSignature")
+    layer1 = sphincs.N + sphincs.K * (sphincs.A + 1) * sphincs.N + 4 + sphincs.V * sphincs.N + sphincs.LAYERS[0] * sphincs.N
+    sum376 = high[:layer1] + lean_bytes("sum376Wots") + high[layer1 + 4 + sphincs.V * sphincs.N:]   # as sum376Signature
+    for name, want in [
+        ("test_lean_signature", (lean_bytes("publicKey"), lean_msg, lean_bytes("signature"), True)),
+        ("test_lean_high_signature", (lean_bytes("highPublicKey"), lean_msg, high, True)),
+        ("test_lean_sum376", (lean_bytes("highPublicKey"), lean_msg, sum376, False)),
+        ("test_lean_root_bit", (lean_bytes("rootBitPublicKey"), lean_msg, lean_bytes("rootBitSignature"), False)),
+    ]:
+        check(vectors.get(name) == want, f"evm/test/LeanSphincs.t.sol {name}() differs from formal/Tests/Spec.lean")
 
 make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
 check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
