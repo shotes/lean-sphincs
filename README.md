@@ -20,7 +20,8 @@ A stateless hash-based signature scheme for Ethereum, with a Lean 4 proof of its
 
 A signing limit counts every signing request for the key of the forgery, including repeated requests and
 requests that return no signature ([formal/SECURITYMODEL.md](formal/SECURITYMODEL.md)). The reference signer and
-verifier do not enforce the limits.
+verifier do not enforce the limits. No theorem covers a key past its limit; see
+[formal/SECURITYMODEL.md](formal/SECURITYMODEL.md#past-the-signing-limit) for how one term of the bound grows there.
 
 The message is 40 bytes, and the scheme signs it as given. To sign a transaction or any other statement, sign a
 40-byte collision-resistant hash of everything the signature authorises (for example the chain id, the account, the

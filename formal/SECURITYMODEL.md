@@ -183,6 +183,31 @@ the signer's calls of `π` for it. Signing is within `calls` if the signer retur
 `failure q = (q + 1) / 2^160`: within 355,857 calls after at most 130,687 signing requests for `standard`, and
 within 365,904 calls after at most 33,981,680 signing requests for `automated`.
 
+## Past the signing limit
+
+The unforgeability theorems hold for a key whose signing requests stay within its limit: 130,687 for `standard`,
+33,981,680 for `automated`. No theorem covers a key past its limit, and the reference signer does not count its
+requests. How security degrades past the limit is not proved.
+
+One term of the bound indicates how it degrades. It is the expected probability that one digest query lands on a
+kept hypertree leaf whose FORS instance already has all 17 indices revealed, after `q` signing requests spread
+uniformly over the kept leaves (`2^20` of the `2^30` leaves for `standard`, all `2^30` for `automated`). At the
+limit, `Proof/Quantum/Expectation/Certified.lean` certifies this term: between 0.4241 and 0.4242 times `2^-160` for
+`standard`, and between 1.5667 and 1.5668 times `2^-160` for `automated`. Computed past the limit, it is:
+
+| Signing requests | `standard` | `automated` |
+|---|---|---|
+| 1 × limit | `2^-161.2` | `2^-159.4` |
+| 2 × limit | `2^-156.3` | `2^-155.5` |
+| 4 × limit | `2^-150.5` | `2^-151.1` |
+| 10 × limit | `2^-141.5` | `2^-144.4` |
+| 100 × limit | `2^-108.7` | `2^-120.1` |
+
+These are values of one term, not a proved bound. They suggest that the limit is a slope and not a cliff: this
+term loses about four to five bits at twice the limit. An application whose count of signing requests is
+approximate, for instance after a restore, with several devices for one key, or with an on-chain counter that does
+not see every signature, exceeds the limit by the error of its count.
+
 ## BUFF properties not covered
 We define and prove strong unforgeability but none of the [BUFF properties](https://eprint.iacr.org/2020/1525).
 We do not make any claims about security of the scheme with respect to such properties. For instance, an attacker can
