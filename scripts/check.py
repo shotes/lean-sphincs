@@ -12,6 +12,7 @@ Checks:
 - evm/sphincs.py, evm/asm/main.eas, and evm/src/LeanSphincs.sol parameters match scripts/scheme.py;
 - evm/sphincs.py accepts every check(...) vector of evm/test/LeanSphincs.t.sol and refuses every refused(...) one;
 - the test_lean_* vectors of evm/test/LeanSphincs.t.sol are those of formal/Tests/Spec.lean;
+- the parameter table of README.md matches scripts/scheme.py (all rows but the measured EVM execution gas);
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanSphincs.sol (RUNTIME_CODEHASH) matches evm/bytecode/leansphincs.hex.
 
@@ -259,6 +260,22 @@ for name, want in [("PUBLIC_KEY_BYTES", 2 * S.N), ("MESSAGE_BYTES", S.MESSAGE), 
 m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
 check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
       f"evm/src/LeanSphincs.sol RUNTIME_CODEHASH does not match evm/bytecode/leansphincs.hex ({runtime_codehash})")
+
+# ---------------------------------------------------------------- README.md parameter table
+
+readme = read("README.md")
+for prop, want in [
+    ("Construction", f"FORS `k={S.FORS_TREES}, a={S.FORS_HEIGHT}` · hypertree `h={'+'.join(map(str, S.LAYERS))}` · "
+                     f"WOTS+C `v={S.CHAINS}, w={S.CHAIN_LENGTH}, T={S.TARGET_SUM}`"),
+    ("Signing limits", f"{S.LIMITS[S.STANDARD]:,} (standard) / {S.LIMITS[S.AUTOMATED]:,} (automated) signing requests per key"),
+    ("Signature", f"{S.SIZE:,} B"),
+    ("Keys", f"{2 * S.N} B public key, {S.SEED} B secret seed"),
+    ("Message", f"{S.MESSAGE} B"),
+    # EIP-2780's base cost of 15,000 gas plus EIP-7976's floor of 64 gas per byte of calldata
+    ("EVM calldata", f"{15_000 + 64 * S.CALLDATA:,} gas floor (after Glamsterdam; absorbs execution)"),
+]:
+    m = re.search(rf"^\| {re.escape(prop)} +\| (.*?) *\|$", readme, re.M)
+    check(m is not None and m.group(1) == want, f"README.md parameter table: {prop} does not read `{want}`")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
